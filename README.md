@@ -91,6 +91,7 @@ Zed's own workflows are removed on this branch.
 
 | Release | Changes |
 |---|---|
+| `v1.26.2-terax.3` | Zed popup instead of the macOS banner (Show jumps to the terminal), pi notifications |
 | `v1.26.2-terax.2` | No "Partial file index" message, release workflow |
 | `v1.26.2-terax.1` | First release: tree follows `cd`, clickable path, bell and OSC 777 notifications, background picture, Markdown switch |
 
