@@ -1,7 +1,7 @@
 pub mod bell_center;
+pub mod cwd_breadcrumb;
 mod persistence;
 pub mod terminal_element;
-pub mod cwd_breadcrumb;
 pub mod terminal_panel;
 mod terminal_path_like_target;
 pub mod terminal_scrollbar;
@@ -1404,6 +1404,7 @@ fn subscribe_for_terminal_events(
                         title.clone(),
                         body.clone(),
                         looking,
+                        window.window_handle(),
                         window.is_window_active(),
                         cx,
                     );
