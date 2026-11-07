@@ -1,3 +1,5 @@
+> [!IMPORTANT]
+> Remove this line to confirm you've reviewed this PR before submitting.
 # zed (terax branch)
 
 [Zed](https://github.com/zed-industries/zed) `v1.26.2` with a few patches that make it work like
@@ -43,10 +45,13 @@ _The patched Zed with the Terax Glass theme. Zed's own README is in [`terax/UPST
   elsewhere: `edge-ciq · needs your input`, `edge-ciq · finished`. A click jumps to that terminal,
   looking at a terminal clears its entry.
 - **Native Terax notifications.** The terminal understands OSC 777 (`777;notify;title;body`) and
-  OSC 9. Terax's Claude Code hooks send `working`, `attention` and `finished`; set
-  `"terminal": { "env": { "TERAX_TERMINAL": "1" } }` and they work in Zed unchanged.
-- **Sound:** `Ping` when an agent needs you, `Glass` when it is done. **Banner:** a macOS
-  notification when Zed is not in front.
+  OSC 9. Terax's Claude Code hooks send `working`, `attention` and `finished`, pi sends
+  `pi;finished`; set `"terminal": { "env": { "TERAX_TERMINAL": "1" } }` and they work in Zed
+  unchanged.
+- **Sound:** `Ping` when an agent needs you, `Glass` when it is done.
+- **Popup** when Zed is not in front: a Zed-styled window in the top-right corner,
+  `opencode finished` / `Claude needs your input` with the project below. **Show** brings Zed
+  forward and jumps to that terminal, it closes itself after 8 seconds.
 - A plain terminal bell (`\a`) shows up too, without sound.
 
 ## Background picture
