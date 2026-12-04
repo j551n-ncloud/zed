@@ -1446,6 +1446,12 @@ impl<T: EventListener> Handler for Term<T> {
     }
 
     #[inline]
+    fn set_working_directory(&mut self, uri: String) {
+        trace!("Working directory: {uri}");
+        self.event_proxy.send_event(Event::WorkingDirectory(uri));
+    }
+
+    #[inline]
     fn substitute(&mut self) {
         trace!("[unimplemented] Substitute");
     }

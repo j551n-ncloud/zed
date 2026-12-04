@@ -1217,12 +1217,19 @@ fn follow_terminal_cwd(project: &WeakEntity<Project>, cwd: PathBuf, cx: &mut App
     // root follows every cd, otherwise it would never change. Going through
     // the active path (auto_reveal_entries) keeps focus in the terminal,
     // unlike Event::RevealInProjectPanel.
-    let cwd_repository = enclosing_git_repository(&cwd);
-    let stays_in_repository = cwd_repository.is_some()
+    // On an ssh host the .git lookup would hit the local disk, so there the
+    // root stays as long as the cd stays inside it.
+    let is_ssh_project = project.read(cx).is_via_remote_server();
+    let cwd_repository = if is_ssh_project {
+        None
+    } else {
+        enclosing_git_repository(&cwd)
+    };
+    let stays_in_repository = (is_ssh_project || cwd_repository.is_some())
         && project.read(cx).visible_worktrees(cx).any(|worktree| {
             let root = worktree.read(cx).abs_path();
             cwd.starts_with(root.as_ref())
-                && enclosing_git_repository(root.as_ref()) == cwd_repository
+                && (is_ssh_project || enclosing_git_repository(root.as_ref()) == cwd_repository)
         });
     if stays_in_repository {
         project.update(cx, |project, cx| {
@@ -1241,10 +1248,10 @@ fn enclosing_git_repository(path: &Path) -> Option<PathBuf> {
 }
 
 /// Local patch: make `cwd` the only visible folder in the project panel.
-/// Does nothing in non-local projects.
+/// Works in local and ssh projects, not in collab projects of other people.
 pub(crate) fn set_project_root(project: Entity<Project>, cwd: PathBuf, cx: &mut App) {
     project.update(cx, |project, cx| {
-        if !project.is_local() {
+        if !project.is_local() && !project.is_via_remote_server() {
             return;
         }
         let existing = project
@@ -1553,6 +1560,69 @@ impl TerminalView {
     }
 }
 
+impl TerminalView {
+    /// Local patch: "Open host in Zed" while an interactive `ssh` runs in a
+    /// local terminal. It opens the host as a remote project in a new window,
+    /// in the folder the remote shell reported with OSC 7 if it did.
+    fn open_ssh_host_button(&self, cx: &App) -> Option<AnyElement> {
+        let project = self.project.upgrade()?;
+        if !project.read(cx).is_local() {
+            return None;
+        }
+        let terminal = self.terminal.read(cx);
+        let argv = terminal.foreground_process_argv()?;
+        let (program, arguments) = argv.split_first()?;
+        if program.rsplit('/').next() != Some("ssh") {
+            return None;
+        }
+        // parse_command_line only accepts what Zed can reproduce: it rejects
+        // remote commands (`ssh host ls`) and options like -N, -t or -W, so
+        // tunnels and one-off commands get no button.
+        let quoted = arguments
+            .iter()
+            .map(|argument| {
+                util::shell::ShellKind::Posix
+                    .try_quote(argument)
+                    .map(|quoted| quoted.into_owned())
+            })
+            .collect::<Option<Vec<_>>>()?;
+        let command = format!("ssh {}", quoted.join(" "));
+        let connection = remote::SshConnectionOptions::parse_command_line(&command).ok()?;
+        let path = terminal
+            .current_process_reported_directory()
+            .map(|reported| reported.path.to_string_lossy().into_owned());
+        let label = format!("Open {} in Zed", connection.connection_string());
+        let tooltip = format!(
+            "New window with {} as remote project, in {}",
+            connection.connection_string(),
+            path.as_deref().unwrap_or("the home folder")
+        );
+        Some(
+            div()
+                .absolute()
+                .top_2()
+                .right_4()
+                .child(
+                    Button::new("open-ssh-host", label)
+                        .start_icon(Icon::new(IconName::Server).size(IconSize::Small))
+                        .style(ButtonStyle::Filled)
+                        .label_size(LabelSize::Small)
+                        .tooltip(Tooltip::text(tooltip))
+                        .on_click(move |_, window, cx| {
+                            window.dispatch_action(
+                                Box::new(zed_actions::OpenSshCommand {
+                                    command: command.clone(),
+                                    path: path.clone(),
+                                }),
+                                cx,
+                            );
+                        }),
+                )
+                .into_any_element(),
+        )
+    }
+}
+
 impl Render for TerminalView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // TODO: this should be moved out of render
@@ -1676,6 +1746,7 @@ impl Render for TerminalView {
                         )
                     }),
             )
+            .children(self.open_ssh_host_button(cx))
             .children(self.context_menu.as_ref().map(|(menu, position, _)| {
                 deferred(
                     anchored()

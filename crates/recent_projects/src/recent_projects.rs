@@ -425,6 +425,28 @@ pub fn init(cx: &mut App) {
         });
     });
 
+    cx.on_action(|open_ssh: &zed_actions::OpenSshCommand, cx| {
+        let open_ssh = open_ssh.clone();
+        with_active_or_new_workspace(cx, move |workspace, window, cx| {
+            let app_state = workspace.app_state().clone();
+            cx.spawn_in(window, async move |_, cx| {
+                let connection_options =
+                    remote::SshConnectionOptions::parse_command_line(&open_ssh.command)?;
+                let path = open_ssh.path.unwrap_or_else(|| "~".to_owned());
+                open_remote_project(
+                    RemoteConnectionOptions::Ssh(connection_options),
+                    vec![PathBuf::from(path)],
+                    app_state,
+                    OpenOptions::default(),
+                    cx,
+                )
+                .await?;
+                anyhow::Ok(())
+            })
+            .detach_and_prompt_err("Failed to open the ssh host", window, cx, |_, _, _| None);
+        });
+    });
+
     cx.observe_new(DisconnectedOverlay::register).detach();
 
     cx.on_action(|_: &OpenDevContainer, cx| {

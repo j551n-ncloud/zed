@@ -713,6 +713,19 @@ pub struct OpenRemote {
     pub create_new_window: Option<bool>,
 }
 
+/// Local patch: opens the host of an `ssh` command as a remote project in a
+/// new window, as the terminal's "Open in Zed" button does.
+#[derive(PartialEq, Clone, Deserialize, Default, JsonSchema, Action)]
+#[action(namespace = projects)]
+#[serde(deny_unknown_fields)]
+pub struct OpenSshCommand {
+    /// The ssh command line, for example `ssh -p 2222 root@host`.
+    pub command: String,
+    /// Folder on the host. Defaults to the home folder.
+    #[serde(default)]
+    pub path: Option<String>,
+}
+
 /// Opens the dev container connection modal.
 #[derive(PartialEq, Clone, Deserialize, Default, JsonSchema, Action)]
 #[action(namespace = projects)]

@@ -735,6 +735,8 @@ pub(crate) enum TerminalBackendEvent {
     Bell,
     /// Local patch: desktop notification (OSC 777 / OSC 9).
     Notify(Option<String>, String),
+    /// Local patch: working directory reported with OSC 7 (`file://` URI).
+    WorkingDirectory(String),
     Exit,
     ChildExit(ExitStatus),
 }
@@ -754,6 +756,7 @@ impl fmt::Debug for TerminalBackendEvent {
             Self::Wakeup => f.write_str("Wakeup"),
             Self::Bell => f.write_str("Bell"),
             Self::Notify(title, body) => write!(f, "Notify({title:?}, {body})"),
+            Self::WorkingDirectory(uri) => write!(f, "WorkingDirectory({uri})"),
             Self::Exit => f.write_str("Exit"),
             Self::ChildExit(status) => write!(f, "ChildExit({status})"),
         }
@@ -1080,6 +1083,7 @@ impl TerminalBuilder {
             path_style,
             cwd_history: Vec::new(),
             pending_cwd_boundary: None,
+            reported_working_directory: None,
             #[cfg(any(test, feature = "test-support"))]
             input_log: Vec::new(),
             #[cfg(test)]
@@ -1382,6 +1386,7 @@ impl TerminalBuilder {
                         .unwrap_or_default()
                 },
                 pending_cwd_boundary: None,
+                reported_working_directory: None,
                 #[cfg(any(test, feature = "test-support"))]
                 input_log: Vec::new(),
                 #[cfg(test)]
@@ -1567,6 +1572,8 @@ pub struct Terminal {
     path_style: PathStyle,
     cwd_history: Vec<CwdHistoryEntry>,
     pending_cwd_boundary: Option<i32>,
+    /// Local patch: last folder the shell reported with OSC 7.
+    reported_working_directory: Option<ReportedWorkingDirectory>,
     #[cfg(any(test, feature = "test-support"))]
     input_log: Vec<Vec<u8>>,
     #[cfg(test)]
@@ -1697,6 +1704,17 @@ impl Terminal {
             }
             TerminalBackendEvent::Notify(title, body) => {
                 cx.emit(Event::Notification { title, body });
+            }
+            TerminalBackendEvent::WorkingDirectory(uri) => {
+                if let Some((host, path)) = parse_working_directory_uri(&uri) {
+                    self.reported_working_directory = Some(ReportedWorkingDirectory {
+                        host,
+                        path,
+                        foreground_argv: self.foreground_process_argv(),
+                    });
+                    // Subscribers compare working_directory() on every event.
+                    cx.emit(Event::Wakeup);
+                }
             }
             TerminalBackendEvent::Exit => self.register_task_finished(None, cx),
             TerminalBackendEvent::MouseCursorDirty => {
@@ -2990,13 +3008,35 @@ impl Terminal {
 
     pub fn working_directory(&self) -> Option<PathBuf> {
         if self.is_remote_terminal {
-            // We can't yet reliably detect the working directory of a shell on the
-            // SSH host. Until we can do that, it doesn't make sense to display
-            // the working directory on the client and persist that.
-            None
+            // Local patch: the client can't see the remote shell's process, so
+            // only a shell that reports its folder with OSC 7 has one here.
+            self.reported_working_directory
+                .as_ref()
+                .map(|reported| reported.path.clone())
         } else {
             self.client_side_working_directory()
         }
+    }
+
+    /// Local patch: full argv of the foreground process.
+    pub fn foreground_process_argv(&self) -> Option<Vec<String>> {
+        match &self.terminal_type {
+            TerminalType::Pty { info, .. } => info
+                .current
+                .read()
+                .as_ref()
+                .map(|process| process.argv.clone()),
+            TerminalType::DisplayOnly => None,
+        }
+    }
+
+    /// Local patch: the folder that the process running now in this terminal
+    /// (for example an `ssh` session) reported with OSC 7. A report from an
+    /// earlier process, such as a closed ssh session, doesn't count.
+    pub fn current_process_reported_directory(&self) -> Option<&ReportedWorkingDirectory> {
+        let reported = self.reported_working_directory.as_ref()?;
+        let argv = self.foreground_process_argv()?;
+        (reported.foreground_argv.as_ref() == Some(&argv)).then_some(reported)
     }
 
     /// Normalizes the command name of the foreground process, if one is known.
@@ -3559,6 +3599,31 @@ fn normalize_path_command_name(command: &str) -> Option<String> {
     Some(command)
 }
 
+/// Local patch: a folder a shell reported with OSC 7.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ReportedWorkingDirectory {
+    pub host: String,
+    pub path: PathBuf,
+    /// The foreground process when the report arrived. Tells a report from an
+    /// ssh session apart from one by the local shell after ssh exited.
+    foreground_argv: Option<Vec<String>>,
+}
+
+/// `file://host/some%20path` to `("host", "/some path")`. `Url::to_file_path`
+/// is no help here: it refuses hosts other than this machine.
+fn parse_working_directory_uri(uri: &str) -> Option<(String, PathBuf)> {
+    let url = url::Url::parse(uri).ok()?;
+    if url.scheme() != "file" {
+        return None;
+    }
+    let path = percent_encoding::percent_decode_str(url.path())
+        .decode_utf8()
+        .ok()?
+        .into_owned();
+    let host = url.host_str().unwrap_or_default().to_owned();
+    Some((host, PathBuf::from(path)))
+}
+
 fn foreground_process_command_from_argv(argv: &[String]) -> Option<String> {
     let command = argv
         .first()
@@ -3712,6 +3777,20 @@ mod tests {
     use parking_lot::Mutex;
     use rand::{Rng, distr, rngs::StdRng};
     use task::{Shell, ShellBuilder};
+
+    #[test]
+    fn test_parse_working_directory_uri() {
+        assert_eq!(
+            parse_working_directory_uri("file://n-media/srv/my%20data"),
+            Some(("n-media".to_owned(), PathBuf::from("/srv/my data")))
+        );
+        assert_eq!(
+            parse_working_directory_uri("file:///root"),
+            Some((String::new(), PathBuf::from("/root")))
+        );
+        assert_eq!(parse_working_directory_uri("https://example.com/x"), None);
+        assert_eq!(parse_working_directory_uri("not a uri"), None);
+    }
 
     #[test]
     fn test_init_command_startup_marker_commands_do_not_contain_marker() {

@@ -562,6 +562,10 @@ pub trait Handler {
     /// OSC 777 (`777;notify;title;body`) or OSC 9 (`9;body`).
     fn desktop_notification(&mut self, _title: Option<String>, _body: String) {}
 
+    /// Local patch (Zed terax branch): the shell reported its working
+    /// directory with OSC 7 (`7;file://host/path`).
+    fn set_working_directory(&mut self, _uri: String) {}
+
     /// Substitute char under cursor.
     fn substitute(&mut self) {}
 
@@ -1359,6 +1363,17 @@ where
                     .collect::<Vec<&str>>()
                     .join(";");
                 self.handler.desktop_notification(title, body.trim().to_owned());
+                return;
+            },
+            // Local patch: working directory (OSC 7). A `;` is legal in a
+            // path, so the URI is everything after the first parameter.
+            b"7" if params.len() >= 2 => {
+                let uri = params[1..]
+                    .iter()
+                    .flat_map(|x| str::from_utf8(x))
+                    .collect::<Vec<&str>>()
+                    .join(";");
+                self.handler.set_working_directory(uri);
                 return;
             },
             // OSC 9;4 is a progress report, not a notification.

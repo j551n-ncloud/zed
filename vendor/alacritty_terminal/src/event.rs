@@ -54,6 +54,9 @@ pub enum Event {
     /// Local patch: desktop notification (OSC 777 / OSC 9), title and body.
     Notify(Option<String>, String),
 
+    /// Local patch: working directory reported with OSC 7, as a `file://` URI.
+    WorkingDirectory(String),
+
     /// Shutdown request.
     Exit,
 
@@ -76,6 +79,7 @@ impl Debug for Event {
             Event::Wakeup => write!(f, "Wakeup"),
             Event::Bell => write!(f, "Bell"),
             Event::Notify(title, body) => write!(f, "Notify({title:?}, {body})"),
+            Event::WorkingDirectory(uri) => write!(f, "WorkingDirectory({uri})"),
             Event::Exit => write!(f, "Exit"),
             Event::ChildExit(status) => write!(f, "ChildExit({status:?})"),
         }
