@@ -2,9 +2,9 @@
 > Remove this line to confirm you've reviewed this PR before submitting.
 # zed (terax branch)
 
-[Zed](https://github.com/zed-industries/zed) `v1.26.2` with a few patches that make it work like
+[Zed](https://github.com/zed-industries/zed) `v1.31.0` with a few patches that make it work like
 [Terax](https://terax.app), a terminal-first editor: the file tree follows the terminal, a clickable
-path, agent notifications and a background picture.
+path, agent notifications, a background picture and ssh hosts as remote projects.
 
 ![Patched Zed: file tree on the left, terminal in front, search and notification bell at the top, clickable path at the bottom](terax/cover.png)
 
@@ -13,6 +13,7 @@ _The patched Zed with the Terax Glass theme. Zed's own README is in [`terax/UPST
 | Patch | Where | Code |
 |---|---|---|
 | File tree follows `cd` | terminal | `crates/terminal_view/src/terminal_view.rs` (`follow_terminal_cwd`) |
+| Open ssh host in Zed, remote tree follows `cd` (OSC 7) | terminal | `crates/terminal_view/src/terminal_view.rs` (`open_ssh_host_button`), `crates/recent_projects/src/recent_projects.rs`, `vendor/vte` |
 | Clickable path | status bar | `crates/terminal_view/src/cwd_breadcrumb.rs` |
 | Search field, notification bell | title bar | `crates/title_bar/src/title_bar.rs`, `crates/terminal_view/src/bell_center.rs` |
 | Agent notifications (OSC 777 / OSC 9) | terminal | `vendor/vte`, `vendor/alacritty_terminal`, `crates/terminal/src/terminal.rs` |
@@ -24,7 +25,17 @@ _The patched Zed with the Terax Glass theme. Zed's own README is in [`terax/UPST
 ## Terminal and file tree
 
 - **Tree follows the terminal.** `cd` in a focused terminal and that folder becomes the only folder
-  in the file tree. Not on the folder a terminal starts in, not for `/`, not in remote projects.
+  in the file tree. A `cd` that stays inside the root's git repository only reveals the folder, so
+  the language servers keep running. Switching to another terminal shows that terminal's folder.
+  Not on the folder a terminal starts in, and not for `/`.
+- **ssh hosts.** While an interactive `ssh host` runs in a terminal, an **Open host in Zed** button
+  shows in its top-right corner. It opens the host as a remote project in a new window: remote file
+  tree, remote files, remote language servers. There is no button for `ssh host command`, `-N` or `-t`.
+- **Remote tree follows `cd`.** The terminal understands OSC 7 (`7;file://host/path`), so a remote
+  shell that reports its folder moves the tree. For bash hosts, set this in Zed's settings, no change
+  on the server is needed:
+  `"terminal": { "env": { "PROMPT_COMMAND": "printf '\\033]7;file://%s%s\\033\\\\' \"$HOSTNAME\" \"${PWD// /%20}\"" } }`.
+  For zsh hosts, add a `precmd` hook that prints the same sequence.
 - **Clickable path** at the bottom left: `Home › Documents › … › project`. A click switches the tree
   and types `cd` into the terminal, like Terax. Skipped while a program other than the shell runs in
   front (vim, ssh, claude).
@@ -86,11 +97,12 @@ xattr -dr com.apple.quarantine Zed.app && mv Zed.app /Applications/
 ```
 
 Releases are built by [`.github/workflows/terax.yml`](.github/workflows/terax.yml) on a GitHub
-macOS runner: push a tag like `v1.26.2-terax.3`, or start the workflow by hand for a test build.
+macOS runner: push a tag like `v1.31.0-terax.3`, or start the workflow by hand for a test build.
 Zed's own workflows are removed on this branch.
 
 | Release | Changes |
 |---|---|
+| `v1.31.0-terax.3` | Rebased on Zed 1.31.0. Open ssh host in Zed, OSC 7, remote tree follows `cd`; tree follows terminal focus and `cd ~`; a `cd` inside a repo keeps the root and language servers; no more "window not found" errors from the popups |
 | `v1.26.2-terax.3` | Zed popup instead of the macOS banner (Show jumps to the terminal), pi notifications |
 | `v1.26.2-terax.2` | No "Partial file index" message, release workflow |
 | `v1.26.2-terax.1` | First release: tree follows `cd`, clickable path, bell and OSC 777 notifications, background picture, Markdown switch |
