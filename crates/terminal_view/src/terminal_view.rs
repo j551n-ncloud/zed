@@ -1211,6 +1211,21 @@ fn follow_terminal_cwd(project: &WeakEntity<Project>, cwd: PathBuf, cx: &mut App
     let Some(project) = project.upgrade() else {
         return;
     };
+    // Replacing the root restarts every language server of the old worktree,
+    // so a cd inside the current root only reveals the folder. Going through
+    // the active path (auto_reveal_entries) keeps focus in the terminal,
+    // unlike Event::RevealInProjectPanel.
+    let inside_root = project
+        .read(cx)
+        .visible_worktrees(cx)
+        .any(|worktree| cwd.starts_with(worktree.read(cx).abs_path().as_ref()));
+    if inside_root {
+        project.update(cx, |project, cx| {
+            let project_path = project.project_path_for_absolute_path(&cwd, cx);
+            project.set_active_path(project_path, cx);
+        });
+        return;
+    }
     set_project_root(project, cwd, cx);
 }
 
