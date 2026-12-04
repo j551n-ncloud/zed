@@ -1212,14 +1212,19 @@ fn follow_terminal_cwd(project: &WeakEntity<Project>, cwd: PathBuf, cx: &mut App
         return;
     };
     // Replacing the root restarts every language server of the old worktree,
-    // so a cd inside the current root only reveals the folder. Going through
+    // so a cd that stays inside the root's git repository only reveals the
+    // folder. Outside a repository (a big root like ~/Documents/Code) the
+    // root follows every cd, otherwise it would never change. Going through
     // the active path (auto_reveal_entries) keeps focus in the terminal,
     // unlike Event::RevealInProjectPanel.
-    let inside_root = project
-        .read(cx)
-        .visible_worktrees(cx)
-        .any(|worktree| cwd.starts_with(worktree.read(cx).abs_path().as_ref()));
-    if inside_root {
+    let cwd_repository = enclosing_git_repository(&cwd);
+    let stays_in_repository = cwd_repository.is_some()
+        && project.read(cx).visible_worktrees(cx).any(|worktree| {
+            let root = worktree.read(cx).abs_path();
+            cwd.starts_with(root.as_ref())
+                && enclosing_git_repository(root.as_ref()) == cwd_repository
+        });
+    if stays_in_repository {
         project.update(cx, |project, cx| {
             let project_path = project.project_path_for_absolute_path(&cwd, cx);
             project.set_active_path(project_path, cx);
@@ -1227,6 +1232,12 @@ fn follow_terminal_cwd(project: &WeakEntity<Project>, cwd: PathBuf, cx: &mut App
         return;
     }
     set_project_root(project, cwd, cx);
+}
+
+fn enclosing_git_repository(path: &Path) -> Option<PathBuf> {
+    path.ancestors()
+        .find(|directory| directory.join(".git").exists())
+        .map(Path::to_path_buf)
 }
 
 /// Local patch: make `cwd` the only visible folder in the project panel.
