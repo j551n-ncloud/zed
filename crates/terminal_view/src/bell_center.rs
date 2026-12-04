@@ -233,7 +233,13 @@ fn agent_display_name(agent_from_body: Option<&str>, process: &str) -> SharedStr
 }
 
 fn close_popups(popups: Vec<AnyWindowHandle>, cx: &mut App) {
-    for popup in popups {
+    // Popups close themselves after POPUP_LIFETIME but stay in the list, so
+    // skip the ones that are gone instead of logging "window not found".
+    let open_windows = cx.windows();
+    for popup in popups
+        .into_iter()
+        .filter(|popup| open_windows.contains(popup))
+    {
         popup
             .update(cx, |_, window, _| window.remove_window())
             .log_err();
@@ -294,7 +300,8 @@ fn show_popup(
             cx.new(|cx| {
                 cx.spawn_in(window, async move |_, cx| {
                     cx.background_executor().timer(POPUP_LIFETIME).await;
-                    cx.update(|window, _| window.remove_window()).log_err();
+                    // Fails only when clear() already closed the popup.
+                    cx.update(|window, _| window.remove_window()).ok();
                 })
                 .detach();
                 AgentNotification {
