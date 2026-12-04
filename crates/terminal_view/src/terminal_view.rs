@@ -1201,9 +1201,11 @@ fn terminal_rerun_override(task: &TaskId) -> zed_actions::Rerun {
 }
 
 /// Local patch: make the shell's current folder the only folder in the
-/// project panel, like Terax. Skips `/`.
+/// project panel, like Terax. Skips `/` and the home folder: both are far too
+/// big to scan, and every language server would restart rooted there.
+/// Clicking Home in the status bar path still works (set_project_root).
 fn follow_terminal_cwd(project: &WeakEntity<Project>, cwd: PathBuf, cx: &mut App) {
-    if cwd.parent().is_none() {
+    if cwd.parent().is_none() || cwd.as_path() == util::paths::home_dir().as_path() {
         return;
     }
     let Some(project) = project.upgrade() else {
@@ -1487,6 +1489,11 @@ impl TerminalView {
 
     fn focus_in(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         bell_center::BellCenter::clear(&cx.entity().downgrade(), cx);
+        // Local patch: the cd subscription only fires while a terminal is
+        // focused, so switching to another terminal must sync the tree too.
+        if let Some(cwd) = self.terminal.read(cx).working_directory() {
+            follow_terminal_cwd(&self.project, cwd, cx);
+        }
         self.terminal.update(cx, |terminal, _| {
             terminal.set_cursor_shape(self.cursor_shape);
             if !self.read_only {
