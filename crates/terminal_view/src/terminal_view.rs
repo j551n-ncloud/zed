@@ -1572,7 +1572,8 @@ impl TerminalView {
         let terminal = self.terminal.read(cx);
         let argv = terminal.foreground_process_argv()?;
         let (program, arguments) = argv.split_first()?;
-        if program.rsplit('/').next() != Some("ssh") {
+        // file_stem, not a split on '/', so `C:\...\ssh.exe` counts on Windows.
+        if Path::new(program).file_stem().and_then(|stem| stem.to_str()) != Some("ssh") {
             return None;
         }
         // parse_command_line only accepts what Zed can reproduce: it rejects

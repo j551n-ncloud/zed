@@ -1,6 +1,7 @@
-# Builds the terax branch into Zed.app on an Apple Silicon runner.
-# Push a tag like v1.26.2-terax.2 to build and attach the zip to its release,
-# or run it by hand (Actions -> terax -> Run workflow) for a downloadable artifact.
+# Builds the terax branch for macOS (Zed.app, Apple Silicon) and Windows (portable zip, x64).
+# Push a tag like v1.31.0-terax.3 to build and attach both zips to its release,
+# or run it by hand (Actions -> terax -> Run workflow) for downloadable artifacts.
+# The release job runs after both builds and attaches whatever succeeded.
 name: terax
 
 on:
@@ -44,14 +45,61 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Zed-terax
+          name: Zed-terax-macos
           path: ${{ steps.bundle.outputs.zip }}
 
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 340
+    env:
+      CARGO_PROFILE_RELEASE_FAST_DEBUG: "0"
+      CARGO_INCREMENTAL: "0"
+      # C: has more free space than the workspace drive; a Zed build needs tens of GB.
+      CARGO_TARGET_DIR: C:\zed-target
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space
+        shell: pwsh
+        run: Get-PSDrive -PSProvider FileSystem | Format-Table Name, Used, Free
+
+      - name: Rust toolchain (from rust-toolchain.toml)
+        shell: bash
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - name: Build
+        run: cargo build --profile release-fast -p zed -p cli
+
+      - name: Bundle
+        id: bundle
+        shell: pwsh
+        run: |
+          $build = "$env:GITHUB_REF_NAME" -replace '^.*-terax\.', ''
+          if ($build -notmatch '^\d+$') { $build = "ci$env:GITHUB_RUN_NUMBER" }
+          $zip = & terax/bundle-windows.ps1 -Build $build | Select-Object -Last 1
+          "zip=$zip" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Zed-terax-windows
+          path: ${{ steps.bundle.outputs.zip }}
+
+  release:
+    if: always() && startsWith(github.ref, 'refs/tags/')
+    needs: [macos, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
       - name: Release
-        if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
+          ls -la dist
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
-            || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes "Built by GitHub Actions. See README."
-          gh release upload "$GITHUB_REF_NAME" "${{ steps.bundle.outputs.zip }}" --clobber
+            || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes "Built by GitHub Actions. macOS (Apple Silicon) and Windows (x64, portable). See README."
+          gh release upload "$GITHUB_REF_NAME" dist/*.zip --clobber

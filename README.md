@@ -96,13 +96,23 @@ Apple Silicon. It is signed ad hoc, not notarized, so after unzipping run once:
 xattr -dr com.apple.quarantine Zed.app && mv Zed.app /Applications/
 ```
 
-Releases are built by [`.github/workflows/terax.yml`](.github/workflows/terax.yml) on a GitHub
-macOS runner: push a tag like `v1.31.0-terax.3`, or start the workflow by hand for a test build.
+`Zed-<version>-terax.<n>-windows-x86_64.zip` for Windows (x64), from `v1.31.0-terax.3` on. It is a
+portable folder, not an installer, and it is not code signed:
+
+1. Unzip it, for example to `%LOCALAPPDATA%\Programs\Zed`.
+2. Start `Zed.exe`. If SmartScreen warns, select **More info**, then **Run anyway**.
+3. For the `zed` command in a terminal, add the `bin` folder to your `PATH`.
+
+The Windows build is made by CI only and is not tested on a real Windows machine. The macOS
+notification sounds are not available on Windows.
+
+Releases are built by [`.github/workflows/terax.yml`](.github/workflows/terax.yml) on GitHub
+macOS and Windows runners: push a tag like `v1.31.0-terax.3`, or start the workflow by hand for a test build.
 Zed's own workflows are removed on this branch.
 
 | Release | Changes |
 |---|---|
-| `v1.31.0-terax.3` | Rebased on Zed 1.31.0. Open ssh host in Zed, OSC 7, remote tree follows `cd`; tree follows terminal focus and `cd ~`; a `cd` inside a repo keeps the root and language servers; no more "window not found" errors from the popups |
+| `v1.31.0-terax.3` | Rebased on Zed 1.31.0. First Windows build. Open ssh host in Zed, OSC 7, remote tree follows `cd`; tree follows terminal focus and `cd ~`; a `cd` inside a repo keeps the root and language servers; no more "window not found" errors from the popups |
 | `v1.26.2-terax.3` | Zed popup instead of the macOS banner (Show jumps to the terminal), pi notifications |
 | `v1.26.2-terax.2` | No "Partial file index" message, release workflow |
 | `v1.26.2-terax.1` | First release: tree follows `cd`, clickable path, bell and OSC 777 notifications, background picture, Markdown switch |
