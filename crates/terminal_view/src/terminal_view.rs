@@ -1201,11 +1201,11 @@ fn terminal_rerun_override(task: &TaskId) -> zed_actions::Rerun {
 }
 
 /// Local patch: make the shell's current folder the only folder in the
-/// project panel, like Terax. Skips `/` and the home folder: both are far too
-/// big to scan, and every language server would restart rooted there.
-/// Clicking Home in the status bar path still works (set_project_root).
+/// project panel, like Terax. Skips only `/`: a full-disk scan would walk
+/// /System and any network share. The home folder is fine, file_scan_depth
+/// defers its deep folders and the scan takes a few seconds.
 fn follow_terminal_cwd(project: &WeakEntity<Project>, cwd: PathBuf, cx: &mut App) {
-    if cwd.parent().is_none() || cwd.as_path() == util::paths::home_dir().as_path() {
+    if cwd.parent().is_none() {
         return;
     }
     let Some(project) = project.upgrade() else {
