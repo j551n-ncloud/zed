@@ -439,7 +439,7 @@ pub fn init(cx: &mut App) {
                 let connection_options =
                     remote::SshConnectionOptions::parse_command_line(&open_ssh.command)?;
                 let path = open_ssh.path.unwrap_or_else(|| "~".to_owned());
-                open_remote_project(
+                let window = open_remote_project(
                     RemoteConnectionOptions::Ssh(connection_options),
                     vec![PathBuf::from(path)],
                     app_state,
@@ -447,6 +447,18 @@ pub fn init(cx: &mut App) {
                     cx,
                 )
                 .await?;
+                // Like a local window here: the server terminal as a tab next to
+                // the files, not in the bottom panel. The panel restores itself
+                // shortly after the window opens (terminal.starts_open), so wait
+                // for that before closing it.
+                cx.background_executor().timer(std::time::Duration::from_millis(800)).await;
+                window.update(cx, |multi_workspace, window, cx| {
+                    let workspace = multi_workspace.workspace().clone();
+                    workspace.update(cx, |workspace, cx| {
+                        workspace.bottom_dock().update(cx, |dock, cx| dock.set_open(false, window, cx));
+                    });
+                    window.dispatch_action(Box::new(workspace::NewCenterTerminal { local: false }), cx);
+                })?;
                 anyhow::Ok(())
             })
             .detach_and_prompt_err("Failed to open the ssh host", window, cx, |_, _, _| None);
