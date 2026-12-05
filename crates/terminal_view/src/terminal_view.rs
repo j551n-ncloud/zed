@@ -162,6 +162,9 @@ pub struct TerminalView {
     self_handle: WeakEntity<Self>,
     rename_editor: Option<Entity<Editor>>,
     rename_editor_subscription: Option<Subscription>,
+    /// Local patch: argv of the ssh session a remote window was opened for,
+    /// so each session opens one window, not one per process change.
+    auto_opened_ssh: Option<Vec<String>>,
     _subscriptions: Vec<Subscription>,
     _terminal_subscriptions: Vec<Subscription>,
 }
@@ -302,6 +305,7 @@ impl TerminalView {
             self_handle: cx.entity().downgrade(),
             rename_editor: None,
             rename_editor_subscription: None,
+            auto_opened_ssh: None,
             _subscriptions: subscriptions,
             _terminal_subscriptions: terminal_subscriptions,
         }
@@ -1370,6 +1374,8 @@ fn subscribe_for_terminal_events(
 
                 Event::TitleChanged => {
                     cx.emit(ItemEvent::UpdateTab);
+                    // The foreground process changed, e.g. an ssh session started.
+                    terminal_view.auto_open_ssh_host(window, cx);
                 }
 
                 Event::NewNavigationTarget(maybe_navigation_target) => {
@@ -1564,7 +1570,9 @@ impl TerminalView {
     /// Local patch: "Open host in Zed" while an interactive `ssh` runs in a
     /// local terminal. It opens the host as a remote project in a new window,
     /// in the folder the remote shell reported with OSC 7 if it did.
-    fn open_ssh_host_button(&self, cx: &App) -> Option<AnyElement> {
+    /// Local patch: the interactive ssh session running in this local
+    /// terminal, as (argv, command line, connection string, reported folder).
+    fn ssh_session(&self, cx: &App) -> Option<(Vec<String>, String, String, Option<String>)> {
         let project = self.project.upgrade()?;
         if !project.read(cx).is_local() {
             return None;
@@ -1592,10 +1600,41 @@ impl TerminalView {
         let path = terminal
             .current_process_reported_directory()
             .map(|reported| reported.path.to_string_lossy().into_owned());
-        let label = format!("Open {} in Zed", connection.connection_string());
+        Some((argv, command, connection.connection_string(), path))
+    }
+
+    /// Local patch: opens the host of an interactive ssh session as a remote
+    /// project by itself, once per session. Waits two seconds first, so the
+    /// remote shell can report its folder (OSC 7) and the window opens there.
+    fn auto_open_ssh_host(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((argv, _, _, _)) = self.ssh_session(cx) else {
+            self.auto_opened_ssh = None;
+            return;
+        };
+        if self.auto_opened_ssh.as_ref() == Some(&argv) {
+            return;
+        }
+        self.auto_opened_ssh = Some(argv.clone());
+        cx.spawn_in(window, async move |this, cx| {
+            cx.background_executor().timer(Duration::from_secs(2)).await;
+            this.update_in(cx, |this, window, cx| {
+                let Some((current, command, _, path)) = this.ssh_session(cx) else {
+                    return;
+                };
+                if current == argv {
+                    window.dispatch_action(Box::new(zed_actions::OpenSshCommand { command, path }), cx);
+                }
+            })
+            .log_err();
+        })
+        .detach();
+    }
+
+    fn open_ssh_host_button(&self, cx: &App) -> Option<AnyElement> {
+        let (_, command, connection, path) = self.ssh_session(cx)?;
+        let label = format!("Open {connection} in Zed");
         let tooltip = format!(
-            "New window with {} as remote project, in {}",
-            connection.connection_string(),
+            "New window with {connection} as remote project, in {}",
             path.as_deref().unwrap_or("the home folder")
         );
         Some(
