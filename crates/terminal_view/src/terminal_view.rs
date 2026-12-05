@@ -1634,7 +1634,7 @@ impl TerminalView {
         let (_, command, connection, path) = self.ssh_session(cx)?;
         let label = format!("Open {connection} in Zed");
         let tooltip = format!(
-            "New window with {connection} as remote project, in {}",
+            "Open {connection} as remote project in this window, in {}",
             path.as_deref().unwrap_or("the home folder")
         );
         Some(

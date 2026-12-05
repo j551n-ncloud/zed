@@ -429,6 +429,12 @@ pub fn init(cx: &mut App) {
         let open_ssh = open_ssh.clone();
         with_active_or_new_workspace(cx, move |workspace, window, cx| {
             let app_state = workspace.app_state().clone();
+            // In the window the ssh session runs in, like opening a local
+            // folder, not in a new window.
+            let open_options = OpenOptions {
+                requesting_window: window.window_handle().downcast::<MultiWorkspace>(),
+                ..Default::default()
+            };
             cx.spawn_in(window, async move |_, cx| {
                 let connection_options =
                     remote::SshConnectionOptions::parse_command_line(&open_ssh.command)?;
@@ -437,7 +443,7 @@ pub fn init(cx: &mut App) {
                     RemoteConnectionOptions::Ssh(connection_options),
                     vec![PathBuf::from(path)],
                     app_state,
-                    OpenOptions::default(),
+                    open_options,
                     cx,
                 )
                 .await?;
