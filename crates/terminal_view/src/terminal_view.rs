@@ -162,9 +162,9 @@ pub struct TerminalView {
     self_handle: WeakEntity<Self>,
     rename_editor: Option<Entity<Editor>>,
     rename_editor_subscription: Option<Subscription>,
-    /// Local patch: argv of the ssh session a remote window was opened for,
-    /// so each session opens one window, not one per process change.
-    auto_opened_ssh: Option<Vec<String>>,
+    /// Local patch: argv of the ssh session whose "Open in Zed" bar was
+    /// dismissed with "Stay", so it stays hidden for that session only.
+    dismissed_ssh: Option<Vec<String>>,
     _subscriptions: Vec<Subscription>,
     _terminal_subscriptions: Vec<Subscription>,
 }
@@ -305,7 +305,7 @@ impl TerminalView {
             self_handle: cx.entity().downgrade(),
             rename_editor: None,
             rename_editor_subscription: None,
-            auto_opened_ssh: None,
+            dismissed_ssh: None,
             _subscriptions: subscriptions,
             _terminal_subscriptions: terminal_subscriptions,
         }
@@ -1374,8 +1374,11 @@ fn subscribe_for_terminal_events(
 
                 Event::TitleChanged => {
                     cx.emit(ItemEvent::UpdateTab);
-                    // The foreground process changed, e.g. an ssh session started.
-                    terminal_view.auto_open_ssh_host(window, cx);
+                    // The foreground process changed: a finished ssh session
+                    // resets "Stay", so the next session asks again.
+                    if terminal_view.ssh_session(cx).is_none() {
+                        terminal_view.dismissed_ssh = None;
+                    }
                 }
 
                 Event::NewNavigationTarget(maybe_navigation_target) => {
@@ -1603,51 +1606,37 @@ impl TerminalView {
         Some((argv, command, connection.connection_string(), path))
     }
 
-    /// Local patch: opens the host of an interactive ssh session as a remote
-    /// project by itself, once per session. Waits two seconds first, so the
-    /// remote shell can report its folder (OSC 7) and the window opens there.
-    fn auto_open_ssh_host(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some((argv, _, _, _)) = self.ssh_session(cx) else {
-            self.auto_opened_ssh = None;
-            return;
-        };
-        if self.auto_opened_ssh.as_ref() == Some(&argv) {
-            return;
+    /// Local patch: while an interactive ssh session runs in a local
+    /// terminal, a bar asks "Open in Zed" (the host as remote project, in
+    /// this window) or "Stay" (keep the plain ssh session).
+    fn open_ssh_host_button(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let (argv, command, connection, path) = self.ssh_session(cx)?;
+        if self.dismissed_ssh.as_ref() == Some(&argv) {
+            return None;
         }
-        self.auto_opened_ssh = Some(argv.clone());
-        cx.spawn_in(window, async move |this, cx| {
-            cx.background_executor().timer(Duration::from_secs(2)).await;
-            this.update_in(cx, |this, window, cx| {
-                let Some((current, command, _, path)) = this.ssh_session(cx) else {
-                    return;
-                };
-                if current == argv {
-                    window.dispatch_action(Box::new(zed_actions::OpenSshCommand { command, path }), cx);
-                }
-            })
-            .log_err();
-        })
-        .detach();
-    }
-
-    fn open_ssh_host_button(&self, cx: &App) -> Option<AnyElement> {
-        let (_, command, connection, path) = self.ssh_session(cx)?;
-        let label = format!("Open {connection} in Zed");
-        let tooltip = format!(
-            "Open {connection} as remote project in this window, in {}",
-            path.as_deref().unwrap_or("the home folder")
-        );
+        let folder = path.clone().unwrap_or_else(|| "~".to_owned());
         Some(
-            div()
+            h_flex()
                 .absolute()
-                .top_2()
-                .right_4()
+                .top_0()
+                .left_0()
+                .right_0()
+                .gap_2()
+                .px_3()
+                .py_1p5()
+                .bg(cx.theme().colors().elevated_surface_background)
+                .border_b_1()
+                .border_color(cx.theme().colors().border)
+                .child(Icon::new(IconName::Server).size(IconSize::Small).color(Color::Muted))
                 .child(
-                    Button::new("open-ssh-host", label)
-                        .start_icon(Icon::new(IconName::Server).size(IconSize::Small))
+                    Label::new(format!("Connected to {connection} ({folder}). Edit its files in Zed?"))
+                        .size(LabelSize::Small),
+                )
+                .child(div().flex_1())
+                .child(
+                    Button::new("open-ssh-host", "Open in Zed")
                         .style(ButtonStyle::Filled)
                         .label_size(LabelSize::Small)
-                        .tooltip(Tooltip::text(tooltip))
                         .on_click(move |_, window, cx| {
                             window.dispatch_action(
                                 Box::new(zed_actions::OpenSshCommand {
@@ -1657,6 +1646,15 @@ impl TerminalView {
                                 cx,
                             );
                         }),
+                )
+                .child(
+                    Button::new("stay-in-ssh", "Stay")
+                        .style(ButtonStyle::Subtle)
+                        .label_size(LabelSize::Small)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.dismissed_ssh = Some(argv.clone());
+                            cx.notify();
+                        })),
                 )
                 .into_any_element(),
         )
