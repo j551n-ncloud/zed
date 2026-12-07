@@ -99,7 +99,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          ls -la dist
+          shopt -s nullglob
+          zips=(dist/*.zip)
+          if [ ${#zips[@]} -eq 0 ]; then
+            echo "::error::No build succeeded, nothing to attach to $GITHUB_REF_NAME"
+            exit 1
+          fi
+          ls -la "${zips[@]}"
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
             || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes "Built by GitHub Actions. macOS (Apple Silicon) and Windows (x64, portable). See README."
-          gh release upload "$GITHUB_REF_NAME" dist/*.zip --clobber
+          gh release upload "$GITHUB_REF_NAME" "${zips[@]}" --clobber

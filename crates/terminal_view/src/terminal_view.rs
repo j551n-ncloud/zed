@@ -165,6 +165,8 @@ pub struct TerminalView {
     /// Local patch: argv of the ssh session whose "Open in Zed" bar was
     /// dismissed with "Stay", so it stays hidden for that session only.
     dismissed_ssh: Option<Vec<String>>,
+    /// Local patch: the foreground argv and the ssh session parsed from it.
+    ssh_session_cache: Option<(Vec<String>, Option<SshSession>)>,
     _subscriptions: Vec<Subscription>,
     _terminal_subscriptions: Vec<Subscription>,
 }
@@ -306,6 +308,7 @@ impl TerminalView {
             rename_editor: None,
             rename_editor_subscription: None,
             dismissed_ssh: None,
+            ssh_session_cache: None,
             _subscriptions: subscriptions,
             _terminal_subscriptions: terminal_subscriptions,
         }
@@ -1569,27 +1572,34 @@ impl TerminalView {
     }
 }
 
-impl TerminalView {
-    /// Local patch: "Open host in Zed" while an interactive `ssh` runs in a
-    /// local terminal. It opens the host as a remote project in a new window,
-    /// in the folder the remote shell reported with OSC 7 if it did.
-    /// Local patch: the interactive ssh session running in this local
-    /// terminal, as (argv, command line, connection string, reported folder).
-    fn ssh_session(&self, cx: &App) -> Option<(Vec<String>, String, String, Option<String>)> {
-        let project = self.project.upgrade()?;
-        if !project.read(cx).is_local() {
-            return None;
-        }
-        let terminal = self.terminal.read(cx);
-        let argv = terminal.foreground_process_argv()?;
+/// Local patch: height of the "Open in Zed / Stay" bar. The terminal content
+/// moves down by this much while the bar shows, so the bar hides no row.
+const SSH_BAR_HEIGHT: Rems = Rems(1.875);
+
+/// Local patch: an interactive `ssh` session running in a local terminal.
+#[derive(Clone)]
+struct SshSession {
+    argv: Vec<String>,
+    /// The ssh command line, as Zed can reproduce it.
+    command: String,
+    /// `user@host:port`, for the bar.
+    connection: String,
+}
+
+impl SshSession {
+    fn parse(argv: &[String]) -> Option<Self> {
         let (program, arguments) = argv.split_first()?;
         // file_stem, not a split on '/', so `C:\...\ssh.exe` counts on Windows.
-        if Path::new(program).file_stem().and_then(|stem| stem.to_str()) != Some("ssh") {
+        if Path::new(program)
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            != Some("ssh")
+        {
             return None;
         }
         // parse_command_line only accepts what Zed can reproduce: it rejects
         // remote commands (`ssh host ls`) and options like -N, -t or -W, so
-        // tunnels and one-off commands get no button.
+        // tunnels and one-off commands get no bar.
         let quoted = arguments
             .iter()
             .map(|argument| {
@@ -1600,37 +1610,75 @@ impl TerminalView {
             .collect::<Option<Vec<_>>>()?;
         let command = format!("ssh {}", quoted.join(" "));
         let connection = remote::SshConnectionOptions::parse_command_line(&command).ok()?;
-        let path = terminal
-            .current_process_reported_directory()
-            .map(|reported| reported.path.to_string_lossy().into_owned());
-        Some((argv, command, connection.connection_string(), path))
+        Some(Self {
+            argv: argv.to_vec(),
+            command,
+            connection: connection.connection_string(),
+        })
+    }
+}
+
+impl TerminalView {
+    /// Local patch: the interactive ssh session running in this local
+    /// terminal. Render calls this on every frame, so the parsed command is
+    /// kept until the foreground process changes.
+    fn ssh_session(&mut self, cx: &App) -> Option<SshSession> {
+        let project = self.project.upgrade()?;
+        if !project.read(cx).is_local() {
+            return None;
+        }
+        let argv = self.terminal.read(cx).foreground_process_argv()?;
+        if let Some((cached_argv, session)) = &self.ssh_session_cache
+            && *cached_argv == argv
+        {
+            return session.clone();
+        }
+        let session = SshSession::parse(&argv);
+        self.ssh_session_cache = Some((argv, session.clone()));
+        session
     }
 
     /// Local patch: while an interactive ssh session runs in a local
     /// terminal, a bar asks "Open in Zed" (the host as remote project, in
-    /// this window) or "Stay" (keep the plain ssh session).
-    fn open_ssh_host_button(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let (argv, command, connection, path) = self.ssh_session(cx)?;
+    /// this window, in the folder the remote shell reported with OSC 7) or
+    /// "Stay" (keep the plain ssh session).
+    fn open_ssh_host_bar(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let SshSession {
+            argv,
+            command,
+            connection,
+        } = self.ssh_session(cx)?;
         if self.dismissed_ssh.as_ref() == Some(&argv) {
             return None;
         }
+        let path = self
+            .terminal
+            .read(cx)
+            .current_process_reported_directory()
+            .map(|reported| reported.path.to_string_lossy().into_owned());
         let folder = path.clone().unwrap_or_else(|| "~".to_owned());
         Some(
             h_flex()
                 .absolute()
-                .top_0()
+                .top(self.content_top_padding)
                 .left_0()
                 .right_0()
+                .h(SSH_BAR_HEIGHT)
                 .gap_2()
                 .px_3()
-                .py_1p5()
                 .bg(cx.theme().colors().elevated_surface_background)
                 .border_b_1()
                 .border_color(cx.theme().colors().border)
-                .child(Icon::new(IconName::Server).size(IconSize::Small).color(Color::Muted))
                 .child(
-                    Label::new(format!("Connected to {connection} ({folder}). Edit its files in Zed?"))
-                        .size(LabelSize::Small),
+                    Icon::new(IconName::Server)
+                        .size(IconSize::Small)
+                        .color(Color::Muted),
+                )
+                .child(
+                    Label::new(format!(
+                        "Connected to {connection} ({folder}). Edit its files in Zed?"
+                    ))
+                    .size(LabelSize::Small),
                 )
                 .child(div().flex_1())
                 .child(
@@ -1683,6 +1731,12 @@ impl Render for TerminalView {
         let focused = self.focus_handle.is_focused(window);
         let content_mode = self.content_mode(window, cx);
         let content_corner_radii = self.content_background_corner_radii(&content_mode, cx);
+        let ssh_bar = self.open_ssh_host_bar(cx);
+        let content_top_padding = if ssh_bar.is_some() {
+            Rems(self.content_top_padding.0 + SSH_BAR_HEIGHT.0)
+        } else {
+            self.content_top_padding
+        };
 
         div()
             .id("terminal-view")
@@ -1752,7 +1806,7 @@ impl Render for TerminalView {
                     .child(
                         div()
                             .size_full()
-                            .pt(self.content_top_padding)
+                            .pt(content_top_padding)
                             .bg(cx.theme().colors().terminal_background)
                             .rounded_tl(content_corner_radii.top_left)
                             .rounded_tr(content_corner_radii.top_right)
@@ -1784,7 +1838,7 @@ impl Render for TerminalView {
                         )
                     }),
             )
-            .children(self.open_ssh_host_button(cx))
+            .children(ssh_bar)
             .children(self.context_menu.as_ref().map(|(menu, position, _)| {
                 deferred(
                     anchored()

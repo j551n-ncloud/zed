@@ -141,6 +141,21 @@ impl PtyProcessInfo {
         RwLockReadGuard::try_map(self.system.read(), |system| system.process(pid)).ok()
     }
 
+    /// Local patch: argv of the foreground process now. The cached `current`
+    /// can still name the shell when a just-started `ssh` sends its first
+    /// OSC 7. Leaves `current` alone, so that emit_title_changed_if_changed
+    /// still sees the change and emits TitleChanged.
+    pub(crate) fn current_argv(&self) -> Option<Vec<String>> {
+        let process = self.refresh()?;
+        Some(
+            process
+                .cmd()
+                .iter()
+                .filter_map(|argument| argument.to_str().map(ToOwned::to_owned))
+                .collect(),
+        )
+    }
+
     fn get_child(&self) -> Option<MappedRwLockReadGuard<'_, Process>> {
         let pid = self.pid_getter.fallback_pid();
         RwLockReadGuard::try_map(self.system.read(), |system| system.process(pid)).ok()

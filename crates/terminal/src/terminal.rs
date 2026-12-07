@@ -1707,13 +1707,23 @@ impl Terminal {
             }
             TerminalBackendEvent::WorkingDirectory(uri) => {
                 if let Some((host, path)) = parse_working_directory_uri(&uri) {
-                    self.reported_working_directory = Some(ReportedWorkingDirectory {
-                        host,
-                        path,
-                        foreground_argv: self.foreground_process_argv(),
-                    });
-                    // Subscribers compare working_directory() on every event.
-                    cx.emit(Event::Wakeup);
+                    let foreground_argv = match &self.terminal_type {
+                        TerminalType::Pty { info, .. } => info.current_argv(),
+                        TerminalType::DisplayOnly => None,
+                    };
+                    if accepts_working_directory_report(
+                        self.reported_working_directory.as_ref(),
+                        &host,
+                        &foreground_argv,
+                    ) {
+                        self.reported_working_directory = Some(ReportedWorkingDirectory {
+                            host,
+                            path,
+                            foreground_argv,
+                        });
+                        // Subscribers compare working_directory() on every event.
+                        cx.emit(Event::Wakeup);
+                    }
                 }
             }
             TerminalBackendEvent::Exit => self.register_task_finished(None, cx),
@@ -3240,9 +3250,11 @@ impl Terminal {
     /// shells such as `-zsh`).
     pub fn foreground_process_raw_name(&self) -> Option<String> {
         match &self.terminal_type {
-            TerminalType::Pty { info, .. } => {
-                info.current.read().as_ref().map(|process| process.name.clone())
-            }
+            TerminalType::Pty { info, .. } => info
+                .current
+                .read()
+                .as_ref()
+                .map(|process| process.name.clone()),
             TerminalType::DisplayOnly => None,
         }
     }
@@ -3609,6 +3621,20 @@ pub struct ReportedWorkingDirectory {
     foreground_argv: Option<Vec<String>>,
 }
 
+/// Local patch: the first host that a process reports a folder from stays its
+/// host while that process runs. A report from another host comes from a
+/// nested session, such as `ssh` on to a second machine or `docker exec`, and
+/// names a folder that the first host does not have.
+fn accepts_working_directory_report(
+    previous: Option<&ReportedWorkingDirectory>,
+    host: &str,
+    foreground_argv: &Option<Vec<String>>,
+) -> bool {
+    previous.is_none_or(|previous| {
+        previous.foreground_argv != *foreground_argv || previous.host == host
+    })
+}
+
 /// `file://host/some%20path` to `("host", "/some path")`. `Url::to_file_path`
 /// is no help here: it refuses hosts other than this machine.
 fn parse_working_directory_uri(uri: &str) -> Option<(String, PathBuf)> {
@@ -3790,6 +3816,35 @@ mod tests {
         );
         assert_eq!(parse_working_directory_uri("https://example.com/x"), None);
         assert_eq!(parse_working_directory_uri("not a uri"), None);
+    }
+
+    #[test]
+    fn test_accepts_working_directory_report() {
+        let ssh = Some(vec!["ssh".to_owned(), "n-media".to_owned()]);
+        let shell = Some(vec!["-zsh".to_owned()]);
+        let previous = ReportedWorkingDirectory {
+            host: "n-media".to_owned(),
+            path: PathBuf::from("/srv"),
+            foreground_argv: ssh.clone(),
+        };
+        assert!(accepts_working_directory_report(None, "n-media", &ssh));
+        assert!(accepts_working_directory_report(
+            Some(&previous),
+            "n-media",
+            &ssh
+        ));
+        // `ssh n-backup` or `docker exec` inside the session.
+        assert!(!accepts_working_directory_report(
+            Some(&previous),
+            "n-backup",
+            &ssh
+        ));
+        // The local shell after the session ended.
+        assert!(accepts_working_directory_report(
+            Some(&previous),
+            "macbook",
+            &shell
+        ));
     }
 
     #[test]

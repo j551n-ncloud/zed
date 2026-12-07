@@ -13,7 +13,7 @@ _The patched Zed with the Terax Glass theme. Zed's own README is in [`terax/UPST
 | Patch | Where | Code |
 |---|---|---|
 | File tree follows `cd` | terminal | `crates/terminal_view/src/terminal_view.rs` (`follow_terminal_cwd`) |
-| Open ssh host in Zed, remote tree follows `cd` (OSC 7) | terminal | `crates/terminal_view/src/terminal_view.rs` (`open_ssh_host_button`), `crates/recent_projects/src/recent_projects.rs`, `vendor/vte` |
+| Open ssh host in Zed, remote tree follows `cd` (OSC 7) | terminal | `crates/terminal_view/src/terminal_view.rs` (`open_ssh_host_bar`), `crates/recent_projects/src/recent_projects.rs`, `vendor/vte` |
 | Clickable path | status bar | `crates/terminal_view/src/cwd_breadcrumb.rs` |
 | Search field, notification bell | title bar | `crates/title_bar/src/title_bar.rs`, `crates/terminal_view/src/bell_center.rs` |
 | Agent notifications (OSC 777 / OSC 9) | terminal | `vendor/vte`, `vendor/alacritty_terminal`, `crates/terminal/src/terminal.rs` |
@@ -28,14 +28,29 @@ _The patched Zed with the Terax Glass theme. Zed's own README is in [`terax/UPST
   in the file tree. A `cd` that stays inside the root's git repository only reveals the folder, so
   the language servers keep running. Switching to another terminal shows that terminal's folder.
   Not on the folder a terminal starts in, and not for `/`.
-- **ssh hosts.** While an interactive `ssh host` runs in a terminal, an **Open host in Zed** button
-  shows in its top-right corner. It opens the host as a remote project in a new window: remote file
-  tree, remote files, remote language servers. There is no button for `ssh host command`, `-N` or `-t`.
+- **ssh hosts.** While an interactive `ssh host` runs in a local terminal, a bar above the terminal
+  asks **Open in Zed** or **Stay**. **Open in Zed** opens the host as a remote project in the same
+  window: remote file tree, remote files, remote language servers, and the server terminal as a tab.
+  It opens the folder the remote shell reported (OSC 7), otherwise the home folder. **Stay** hides
+  the bar until that ssh session ends. There is no bar for `ssh host command`, `-N` or `-t`.
 - **Remote tree follows `cd`.** The terminal understands OSC 7 (`7;file://host/path`), so a remote
-  shell that reports its folder moves the tree. For bash hosts, set this in Zed's settings, no change
-  on the server is needed:
-  `"terminal": { "env": { "PROMPT_COMMAND": "printf '\\033]7;file://%s%s\\033\\\\' \"$HOSTNAME\" \"${PWD// /%20}\"" } }`.
-  For zsh hosts, add a `precmd` hook that prints the same sequence.
+  shell that reports its folder moves the tree. The first host that reports a folder stays the host
+  for that session. Reports from a nested `ssh` or `docker exec` do not move the tree.
+  The remote shell must send OSC 7:
+  - Remote project, bash: set this in Zed's settings. No change on the server is necessary, as long
+    as the server's `~/.bashrc` does not set `PROMPT_COMMAND` itself:
+    `"terminal": { "env": { "PROMPT_COMMAND": "printf '\\033]7;file://%s%s\\033\\\\' \"$HOSTNAME\" \"${PWD// /%20}\"" } }`.
+  - zsh, or a plain `ssh host` in a local terminal (ssh does not forward Zed's env): add the hook to
+    the server's `~/.zshrc` or `~/.bashrc`:
+
+    ```sh
+    # zsh
+    _osc7() { printf '\033]7;file://%s%s\033\\' "$HOST" "${PWD// /%20}"; }
+    precmd_functions+=(_osc7)
+    # bash
+    PROMPT_COMMAND='printf "\033]7;file://%s%s\033\\" "$HOSTNAME" "${PWD// /%20}"'
+    ```
+
 - **Clickable path** at the bottom left: `Home › Documents › … › project`. A click switches the tree
   and types `cd` into the terminal, like Terax. Skipped while a program other than the shell runs in
   front (vim, ssh, claude).

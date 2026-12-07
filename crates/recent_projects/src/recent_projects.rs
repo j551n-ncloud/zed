@@ -448,20 +448,40 @@ pub fn init(cx: &mut App) {
                 )
                 .await?;
                 // Like a local window here: the server terminal as a tab next to
-                // the files, not in the bottom panel. The panel restores itself
-                // shortly after the window opens (terminal.starts_open), so wait
-                // for that before closing it.
-                cx.background_executor().timer(std::time::Duration::from_millis(800)).await;
+                // the files, not in the bottom panel. The dock opens the terminal
+                // panel (terminal.starts_open) and replays its saved layout while
+                // the panels load, so close it only after they have loaded.
+                let panels_task = window.update(cx, |multi_workspace, _, cx| {
+                    multi_workspace
+                        .workspace()
+                        .update(cx, |workspace, _| workspace.take_panels_task())
+                })?;
+                if let Some(panels_task) = panels_task {
+                    panels_task.await.log_err();
+                }
                 window.update(cx, |multi_workspace, window, cx| {
                     let workspace = multi_workspace.workspace().clone();
                     workspace.update(cx, |workspace, cx| {
-                        workspace.bottom_dock().update(cx, |dock, cx| dock.set_open(false, window, cx));
+                        workspace
+                            .bottom_dock()
+                            .update(cx, |dock, cx| dock.set_open(false, window, cx));
+                        // Without focus in the new workspace, the action would not
+                        // reach its handler, which is registered on the workspace.
+                        window.focus(&workspace.active_pane().focus_handle(cx), cx);
                     });
-                    window.dispatch_action(Box::new(workspace::NewCenterTerminal { local: false }), cx);
+                    window.dispatch_action(
+                        Box::new(workspace::NewCenterTerminal { local: false }),
+                        cx,
+                    );
                 })?;
                 anyhow::Ok(())
             })
-            .detach_and_prompt_err("Failed to open the ssh host", window, cx, |_, _, _| None);
+            .detach_and_prompt_err(
+                "Failed to open the ssh host",
+                window,
+                cx,
+                |_, _, _| None,
+            );
         });
     });
 
