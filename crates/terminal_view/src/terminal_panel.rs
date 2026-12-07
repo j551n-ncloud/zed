@@ -274,6 +274,37 @@ impl TerminalPanel {
         Ok(terminal_panel)
     }
 
+    /// Local patch: the terminal an empty, open panel starts with. It reveals
+    /// itself only if the panel is still open once the shell runs. On an ssh
+    /// host that takes a moment, and reopening a panel closed in the meantime
+    /// (for example by OpenSshCommand) would undo that and steal the focus.
+    fn add_first_terminal(
+        &mut self,
+        cwd: Option<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Task<Result<WeakEntity<Terminal>>> {
+        let terminal = self.add_terminal_shell(false, cwd, RevealStrategy::Never, window, cx);
+        cx.spawn_in(window, async move |this, cx| {
+            let terminal = terminal.await?;
+            this.update_in(cx, |this, window, cx| {
+                if !this.active {
+                    return;
+                }
+                this.workspace
+                    .update(cx, |workspace, cx| {
+                        if workspace.has_active_modal(window, cx) {
+                            workspace.open_panel::<Self>(window, cx);
+                        } else {
+                            workspace.focus_panel::<Self>(window, cx);
+                        }
+                    })
+                    .log_err();
+            })?;
+            Ok(terminal)
+        })
+    }
+
     fn finish_restoration(
         &mut self,
         restored: bool,
@@ -296,13 +327,7 @@ impl TerminalPanel {
                 .update(cx, |workspace, cx| default_working_directory(workspace, cx))
                 .ok()
                 .flatten();
-            Some(self.add_terminal_shell(
-                false,
-                working_directory,
-                RevealStrategy::Always,
-                window,
-                cx,
-            ))
+            Some(self.add_first_terminal(working_directory, window, cx))
         } else {
             None
         }
@@ -1769,29 +1794,8 @@ impl Panel for TerminalPanel {
                 return;
             };
 
-            // Local patch: reveal the new terminal only if the panel is still
-            // open. On an ssh host the shell takes a moment to start, and
-            // reopening a panel closed in the meantime (for example by
-            // OpenSshCommand) would undo that and steal the focus.
-            let terminal = this.add_terminal_shell(false, kind, RevealStrategy::Never, window, cx);
-            cx.spawn_in(window, async move |this, cx| {
-                terminal.await?;
-                this.update_in(cx, |this, window, cx| {
-                    if !this.active {
-                        return;
-                    }
-                    this.workspace
-                        .update(cx, |workspace, cx| {
-                            if workspace.has_active_modal(window, cx) {
-                                workspace.open_panel::<Self>(window, cx);
-                            } else {
-                                workspace.focus_panel::<Self>(window, cx);
-                            }
-                        })
-                        .log_err();
-                })
-            })
-            .detach_and_log_err(cx)
+            this.add_first_terminal(kind, window, cx)
+                .detach_and_log_err(cx)
         })
     }
 
