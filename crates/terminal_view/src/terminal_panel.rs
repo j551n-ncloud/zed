@@ -1769,8 +1769,29 @@ impl Panel for TerminalPanel {
                 return;
             };
 
-            this.add_terminal_shell(false, kind, RevealStrategy::Always, window, cx)
-                .detach_and_log_err(cx)
+            // Local patch: reveal the new terminal only if the panel is still
+            // open. On an ssh host the shell takes a moment to start, and
+            // reopening a panel closed in the meantime (for example by
+            // OpenSshCommand) would undo that and steal the focus.
+            let terminal = this.add_terminal_shell(false, kind, RevealStrategy::Never, window, cx);
+            cx.spawn_in(window, async move |this, cx| {
+                terminal.await?;
+                this.update_in(cx, |this, window, cx| {
+                    if !this.active {
+                        return;
+                    }
+                    this.workspace
+                        .update(cx, |workspace, cx| {
+                            if workspace.has_active_modal(window, cx) {
+                                workspace.open_panel::<Self>(window, cx);
+                            } else {
+                                workspace.focus_panel::<Self>(window, cx);
+                            }
+                        })
+                        .log_err();
+                })
+            })
+            .detach_and_log_err(cx)
         })
     }
 
