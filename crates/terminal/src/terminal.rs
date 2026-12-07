@@ -3814,6 +3814,10 @@ mod tests {
             parse_working_directory_uri("file:///root"),
             Some((String::new(), PathBuf::from("/root")))
         );
+        assert_eq!(
+            parse_working_directory_uri("file://n-media/srv/a%20b%23c%3Fd%25e"),
+            Some(("n-media".to_owned(), PathBuf::from("/srv/a b#c?d%e")))
+        );
         assert_eq!(parse_working_directory_uri("https://example.com/x"), None);
         assert_eq!(parse_working_directory_uri("not a uri"), None);
     }

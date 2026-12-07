@@ -36,12 +36,13 @@ _The patched Zed with the Terax Glass theme. Zed's own README is in [`terax/UPST
 - **Remote tree follows `cd`.** The terminal understands OSC 7 (`7;file://host/path`), so a remote
   shell that reports its folder moves the tree. The first host that reports a folder stays the host
   for that session. Reports from a nested `ssh` or `docker exec` do not move the tree.
-  The remote shell must send OSC 7:
-  - Remote project, bash: set this in Zed's settings. No change on the server is necessary, as long
-    as the server's `~/.bashrc` does not set `PROMPT_COMMAND` itself:
-    `"terminal": { "env": { "PROMPT_COMMAND": "printf '\\033]7;file://%s%s\\033\\\\' \"$HOSTNAME\" \"${PWD// /%20}\"" } }`.
-  - zsh, or a plain `ssh host` in a local terminal (ssh does not forward Zed's env): add the hook to
-    the server's `~/.zshrc` or `~/.bashrc`:
+  - Remote project: nothing to set up. Zed starts bash and zsh on the host with a small startup
+    file in `~/.cache/zed/shell-integration` (`crates/project/src/terminals.rs`). It loads your own
+    configuration first and adds the OSC 7 hook last, so a `PROMPT_COMMAND` from `~/.bashrc` does
+    not replace it. bash then runs as a non-login shell that reads the login files itself.
+    Other shells (fish, ...) and a `terminal.shell` setting start as before.
+  - A plain `ssh host` in a local terminal: Zed does not start that shell, so add the hook to the
+    server's `~/.zshrc` or `~/.bashrc`:
 
     ```sh
     # zsh

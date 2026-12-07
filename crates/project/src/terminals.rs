@@ -430,8 +430,16 @@ impl Project {
                         match remote_client {
                             Some(remote_client) => {
                                 let empty_args = Vec::new();
+                                let shell_with_cwd_reports = match remote_shell.as_ref() {
+                                    Some(Shell::System) | None => {
+                                        remote_shell_with_cwd_reports(remote_client.read(cx))
+                                    }
+                                    Some(_) => None,
+                                };
                                 let spawn_command = match remote_shell.as_ref() {
-                                    Some(Shell::System) | None => None,
+                                    Some(Shell::System) | None => shell_with_cwd_reports
+                                        .as_ref()
+                                        .map(|(program, args)| (program, args)),
                                     Some(Shell::Program(program)) => Some((program, &empty_args)),
                                     Some(Shell::WithArguments { program, args, .. }) => {
                                         Some((program, args))
@@ -636,6 +644,90 @@ impl Project {
         }
     }
 }
+
+/// Local patch: starts the remote login shell with a startup file from Zed
+/// that reports the current folder after each command (OSC 7), so the file
+/// tree follows `cd` on the host without changes to its shell configuration.
+/// Only for bash and zsh: other shells start as before.
+fn remote_shell_with_cwd_reports(remote_client: &RemoteClient) -> Option<(String, Vec<String>)> {
+    if remote_client.path_style().is_windows() {
+        return None;
+    }
+    let shell = remote_client.shell()?;
+    // rsplit, not Path: the path is a path on the host, not on this machine.
+    let startup_file = match shell.rsplit('/').next()? {
+        "zsh" => ZSH_CWD_REPORTS,
+        "bash" => BASH_CWD_REPORTS,
+        _ => return None,
+    };
+    Some((
+        "sh".to_owned(),
+        vec![
+            "-c".to_owned(),
+            LAUNCH_WITH_CWD_REPORTS.to_owned(),
+            "zed-shell".to_owned(),
+            shell,
+            startup_file.to_owned(),
+        ],
+    ))
+}
+
+/// `sh -c` script, `$1` is the login shell and `$2` its startup file. The file
+/// goes below $HOME, not /tmp, where another user could plant one first. If it
+/// cannot be written, the shell starts as before.
+const LAUNCH_WITH_CWD_REPORTS: &str = r#"shell="$1"
+dir="${XDG_CACHE_HOME:-$HOME/.cache}/zed/shell-integration"
+save() { mkdir -p "$dir" && printf '%s\n' "$2" > "$dir/$1.$$" && mv -f "$dir/$1.$$" "$dir/$1"; }
+case "${shell##*/}" in
+  zsh)
+    if save .zshenv "$2"; then
+      if [ -n "${ZDOTDIR+x}" ]; then export ZED_USER_ZDOTDIR="$ZDOTDIR"; fi
+      export ZDOTDIR="$dir"
+    fi ;;
+  bash)
+    if save bashrc "$2"; then exec "$shell" --init-file "$dir/bashrc"; fi ;;
+esac
+exec "$shell" -l"#;
+
+/// zsh reads $ZDOTDIR/.zshenv first. This one puts ZDOTDIR back, so zsh reads
+/// the user's own files from there on, and adds the hook.
+const ZSH_CWD_REPORTS: &str = r#"# Written by Zed for its terminals: loads your zsh configuration, then
+# reports the current folder to Zed before each prompt (OSC 7).
+if [[ -n "${ZED_USER_ZDOTDIR+x}" ]]; then
+  export ZDOTDIR="$ZED_USER_ZDOTDIR"
+  unset ZED_USER_ZDOTDIR
+else
+  unset ZDOTDIR
+fi
+if [[ -r "${ZDOTDIR:-$HOME}/.zshenv" ]]; then
+  builtin source "${ZDOTDIR:-$HOME}/.zshenv"
+fi
+if [[ -o interactive ]]; then
+  __zed_report_cwd() {
+    local dir=${PWD//\%/%25}
+    dir=${dir// /%20}; dir=${dir//\#/%23}; dir=${dir//\?/%3F}
+    builtin printf '\033]7;file://%s%s\033\\' "$HOST" "$dir"
+  }
+  autoload -Uz add-zsh-hook
+  add-zsh-hook precmd __zed_report_cwd
+fi"#;
+
+/// bash with --init-file is not a login shell, so this file reads what a
+/// login shell reads, then adds the hook. Added last, so a PROMPT_COMMAND set
+/// in ~/.bashrc does not replace it.
+const BASH_CWD_REPORTS: &str = r#"# Written by Zed for its terminals: loads what a bash login shell loads,
+# then reports the current folder to Zed after each command (OSC 7).
+if [ -r /etc/profile ]; then . /etc/profile; fi
+if [ -r ~/.bash_profile ]; then . ~/.bash_profile
+elif [ -r ~/.bash_login ]; then . ~/.bash_login
+elif [ -r ~/.profile ]; then . ~/.profile
+fi
+__zed_report_cwd() {
+  local dir=${PWD//\%/%25}
+  dir=${dir// /%20}; dir=${dir//\#/%23}; dir=${dir//\?/%3F}
+  builtin printf '\033]7;file://%s%s\033\\' "$HOSTNAME" "$dir"
+}
+PROMPT_COMMAND="__zed_report_cwd${PROMPT_COMMAND:+;$PROMPT_COMMAND}""#;
 
 fn create_remote_shell(
     spawn_command: Option<(&String, &Vec<String>)>,
