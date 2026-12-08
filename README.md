@@ -130,7 +130,8 @@ tree opens them rendered.
 ## Download
 
 [Releases](https://github.com/j551n-ncloud/zed/releases): `Zed-<version>-terax.<n>-arm64.zip` for
-Apple Silicon. It is signed ad hoc, not notarized, so after unzipping run once:
+Apple Silicon, `Zed-<version>-terax.<n>-x86_64.zip` for Intel Macs (from `v1.31.0-terax.7` on).
+It is signed ad hoc, not notarized, so after unzipping run once:
 
 ```sh
 xattr -dr com.apple.quarantine Zed.app && mv Zed.app /Applications/
@@ -147,11 +148,12 @@ The Windows build is made by CI only and is not tested on a real Windows machine
 notification sounds are not available on Windows.
 
 Releases are built by [`.github/workflows/terax.yml`](.github/workflows/terax.yml) on GitHub
-macOS and Windows runners: push a tag like `v1.31.0-terax.6`, or start the workflow by hand for a test build.
+macOS and Windows runners: push a tag like `v1.31.0-terax.7`, or start the workflow by hand for a test build.
 Zed's own workflows are removed on this branch.
 
 | Release | Changes |
 |---|---|
+| `v1.31.0-terax.7` | First build for Intel Macs (`x86_64`). Same code as `terax.6` |
 | `v1.31.0-terax.6` | ssh: closing the last server terminal (`exit`) goes back to the local folders from before **Open in Zed**, and Cmd+T opens a local terminal again |
 | `v1.31.0-terax.5` | Bug fixes for `terax.3` (`terax.4` was withdrawn). New windows open the terminal as a center tab (`terminal.starts_in_center`), Terax themes built in. ssh: the tree follows `cd` with bash and zsh without setup on the server, the same rules as local, no jumps to folders of nested hosts; **Open in Zed** asks first, opens in the same window with the server terminal as a tab, and the terminal panel no longer reopens itself and takes the focus. Settings: the background picture fields no longer show huge numbers |
 | `v1.31.0-terax.3` | Rebased on Zed 1.31.0. First Windows build. Open ssh host in Zed, OSC 7, remote tree follows `cd`; tree follows terminal focus and `cd ~`; a `cd` inside a repo keeps the root and language servers; no more "window not found" errors from the popups |

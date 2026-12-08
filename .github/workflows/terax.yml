@@ -1,7 +1,7 @@
-# Builds the terax branch for macOS (Zed.app, Apple Silicon) and Windows (portable zip, x64).
-# Push a tag like v1.31.0-terax.3 to build and attach both zips to its release,
+# Builds the terax branch for macOS (Zed.app, Apple Silicon and Intel) and Windows (portable zip, x64).
+# Push a tag like v1.31.0-terax.3 to build and attach the zips to its release,
 # or run it by hand (Actions -> terax -> Run workflow) for downloadable artifacts.
-# The release job runs after both builds and attaches whatever succeeded.
+# The release job runs after all builds and attaches whatever succeeded.
 name: terax
 
 on:
@@ -14,8 +14,16 @@ permissions:
 
 jobs:
   macos:
-    runs-on: macos-15
-    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 340
     env:
       CARGO_PROFILE_RELEASE_FAST_DEBUG: "0"
       CARGO_INCREMENTAL: "0"
@@ -30,7 +38,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: terax-release-fast
+          shared-key: terax-release-fast-${{ matrix.arch }}
 
       - name: Build
         run: cargo build --profile release-fast -p zed -p cli
@@ -45,7 +53,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Zed-terax-macos
+          name: Zed-terax-macos-${{ matrix.arch }}
           path: ${{ steps.bundle.outputs.zip }}
 
   windows:
@@ -107,5 +115,5 @@ jobs:
           fi
           ls -la "${zips[@]}"
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
-            || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes "Built by GitHub Actions. macOS (Apple Silicon) and Windows (x64, portable). See README."
+            || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes "Built by GitHub Actions. macOS (Apple Silicon and Intel) and Windows (x64, portable). See README."
           gh release upload "$GITHUB_REF_NAME" "${zips[@]}" --clobber
