@@ -949,6 +949,7 @@ impl VsCodeSettings {
             dock: None,
             starts_open: None,
             starts_in_center: None,
+            ssh_open_in_new_window: None,
             font_fallbacks,
             font_family,
             font_features: None,

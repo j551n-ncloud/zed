@@ -2120,6 +2120,11 @@
     // a terminal tab there, like Terax. While on, the terminal panel does not
     // open on startup, whatever `starts_open` says.
     "starts_in_center": true,
+    // Local patch: whether "Open in Zed" above an `ssh` session opens the host
+    // in a new window, which closes when its last server terminal exits. When
+    // false, the host opens in the current window, and the local folders open
+    // there again when its last server terminal exits.
+    "ssh_open_in_new_window": true,
     // Whether the terminal panel should use flexible (proportional) sizing.
     //
     // Default: true

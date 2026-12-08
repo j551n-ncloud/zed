@@ -35,12 +35,17 @@ _The patched Zed with the Terax Glass theme. Zed's own README is in [`terax/UPST
   Not on the folder a terminal starts in, and not for `/`. The same rule applies on ssh hosts: there
   the repositories come from Zed's git store, not from the local disk.
 - **ssh hosts.** While an interactive `ssh host` runs in a local terminal, a bar above the terminal
-  asks **Open in Zed** or **Stay**. **Open in Zed** opens the host as a remote project in the same
+  asks **Open in Zed** or **Stay**. **Open in Zed** opens the host as a remote project in a new
   window: remote file tree, remote files, remote language servers, and the server terminal as a tab.
   It opens the folder the remote shell reported (OSC 7), otherwise the home folder. **Stay** hides
   the bar until that ssh session ends. There is no bar for `ssh host command`, `-N` or `-t`.
-  Close the last server terminal (for example with `exit`) to go back: the window opens the local
-  folders from before **Open in Zed** again, and new terminals are local.
+  - Your local window does not change. Its `ssh` session keeps running.
+  - In the remote window, Cmd+T opens a terminal on the host. In the local window, it opens a
+    local terminal.
+  - Close the last server terminal (for example with `exit`) to close the remote window.
+  - To open the host in the current window instead, set
+    `"terminal": { "ssh_open_in_new_window": false }`. Then the last `exit` opens the local
+    folders from before **Open in Zed** again in that window.
 - **Remote tree follows `cd`.** The terminal understands OSC 7 (`7;file://host/path`), so a remote
   shell that reports its folder moves the tree. The first host that reports a folder stays the host
   for that session. Reports from a nested `ssh` or `docker exec` do not move the tree.
@@ -148,11 +153,12 @@ The Windows build is made by CI only and is not tested on a real Windows machine
 notification sounds are not available on Windows.
 
 Releases are built by [`.github/workflows/terax.yml`](.github/workflows/terax.yml) on GitHub
-macOS and Windows runners: push a tag like `v1.31.0-terax.7`, or start the workflow by hand for a test build.
+macOS and Windows runners: push a tag like `v1.31.0-terax.8`, or start the workflow by hand for a test build.
 Zed's own workflows are removed on this branch.
 
 | Release | Changes |
 |---|---|
+| `v1.31.0-terax.8` | ssh: **Open in Zed** opens the host in a new window, and the last `exit` closes it (`terminal.ssh_open_in_new_window`, default on) |
 | `v1.31.0-terax.7` | First build for Intel Macs (`x86_64`). Same code as `terax.6` |
 | `v1.31.0-terax.6` | ssh: closing the last server terminal (`exit`) goes back to the local folders from before **Open in Zed**, and Cmd+T opens a local terminal again |
 | `v1.31.0-terax.5` | Bug fixes for `terax.3` (`terax.4` was withdrawn). New windows open the terminal as a center tab (`terminal.starts_in_center`), Terax themes built in. ssh: the tree follows `cd` with bash and zsh without setup on the server, the same rules as local, no jumps to folders of nested hosts; **Open in Zed** asks first, opens in the same window with the server terminal as a tab, and the terminal panel no longer reopens itself and takes the focus. Settings: the background picture fields no longer show huge numbers |

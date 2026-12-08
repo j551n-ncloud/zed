@@ -49,7 +49,7 @@ use util::{
 };
 use workspace::{
     HistoryManager, ModalView, MultiWorkspace, OpenMode, OpenOptions, OpenVisible, RecentWorkspace,
-    SerializedWorkspaceLocation, Workspace, WorkspaceDb, WorkspaceId,
+    SerializedWorkspaceLocation, SshLastTerminalExit, Workspace, WorkspaceDb, WorkspaceId,
     notifications::DetachAndPromptErr, with_active_or_new_workspace,
 };
 use zed_actions::{OpenDevContainer, OpenRecent, OpenRemote};
@@ -429,18 +429,28 @@ pub fn init(cx: &mut App) {
         let open_ssh = open_ssh.clone();
         with_active_or_new_workspace(cx, move |workspace, window, cx| {
             let app_state = workspace.app_state().clone();
-            // The window shows these again when the host's last terminal exits.
-            let return_paths = workspace.project().read(cx).is_local().then(|| {
-                workspace
-                    .root_paths(cx)
-                    .into_iter()
-                    .map(|path| path.to_path_buf())
-                    .collect::<Vec<_>>()
-            });
-            // In the window the ssh session runs in, like opening a local
-            // folder, not in a new window.
+            // What the remote window does when the host's last terminal exits:
+            // a new window closes; the current window shows its local folders
+            // again, like leaving an ssh session.
+            let last_terminal_exit = if open_ssh.new_window {
+                Some(SshLastTerminalExit::CloseWindow)
+            } else {
+                workspace.project().read(cx).is_local().then(|| {
+                    SshLastTerminalExit::ReturnTo(
+                        workspace
+                            .root_paths(cx)
+                            .into_iter()
+                            .map(|path| path.to_path_buf())
+                            .collect(),
+                    )
+                })
+            };
             let open_options = OpenOptions {
-                requesting_window: window.window_handle().downcast::<MultiWorkspace>(),
+                requesting_window: if open_ssh.new_window {
+                    None
+                } else {
+                    window.window_handle().downcast::<MultiWorkspace>()
+                },
                 ..Default::default()
             };
             cx.spawn_in(window, async move |_, cx| {
@@ -456,10 +466,10 @@ pub fn init(cx: &mut App) {
                     cx,
                 )
                 .await?;
-                if let Some(return_paths) = return_paths {
+                if let Some(last_terminal_exit) = last_terminal_exit {
                     window.update(cx, |multi_workspace, _, cx| {
                         multi_workspace.workspace().update(cx, |workspace, _| {
-                            workspace.set_ssh_return_paths(return_paths);
+                            workspace.set_ssh_last_terminal_exit(last_terminal_exit);
                         });
                     })?;
                 }

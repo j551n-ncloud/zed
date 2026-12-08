@@ -52,7 +52,8 @@ use ui::{
 use util::ResultExt;
 use workspace::{
     CloseActiveItem, DraggedSelection, DraggedTab, MultiWorkspace, NewCenterTerminal, NewTerminal,
-    OpenOptions, Pane, ToolbarItemLocation, Workspace, WorkspaceId, delete_unloaded_items,
+    OpenOptions, Pane, SshLastTerminalExit, ToolbarItemLocation, Workspace, WorkspaceId,
+    delete_unloaded_items,
     item::{
         HighlightedText, Item, ItemEvent, SerializableItem, TabContentParams, TabTooltipContent,
     },
@@ -117,8 +118,9 @@ pub fn init(cx: &mut App) {
 }
 
 /// Local patch: when the last terminal of an ssh host that "Open in Zed"
-/// opened exits, the window shows the local folders from before again, like
-/// leaving an ssh session. Closing the tab by hand does not count.
+/// opened exits, like leaving an ssh session, a window opened for the host
+/// closes, and a window that showed local folders before shows them again.
+/// Closing the tab by hand does not count.
 fn return_to_local_after_last_terminal(
     workspace: WeakEntity<Workspace>,
     window: &mut Window,
@@ -132,10 +134,10 @@ fn return_to_local_after_last_terminal(
         cx.background_executor()
             .timer(Duration::from_millis(200))
             .await;
-        cx.update(|_, cx| {
+        cx.update(|window, cx| {
             let workspace = workspace.upgrade()?;
             let workspace = workspace.read(cx);
-            let return_paths = workspace.ssh_return_paths()?.to_vec();
+            let last_terminal_exit = workspace.ssh_last_terminal_exit()?.clone();
             let center_has_terminal = workspace.panes().iter().any(|pane| {
                 pane.read(cx)
                     .items()
@@ -147,6 +149,14 @@ fn return_to_local_after_last_terminal(
             if center_has_terminal || panel_has_terminal {
                 return None;
             }
+            let return_paths = match last_terminal_exit {
+                // Through the action, so unsaved files are asked about first.
+                SshLastTerminalExit::CloseWindow => {
+                    window.dispatch_action(Box::new(workspace::CloseWindow), cx);
+                    return Some(());
+                }
+                SshLastTerminalExit::ReturnTo(return_paths) => return_paths,
+            };
             let app_state = workspace.app_state().clone();
             let open_options = OpenOptions {
                 requesting_window: Some(window_handle),
@@ -1789,6 +1799,8 @@ impl TerminalView {
                                 Box::new(zed_actions::OpenSshCommand {
                                     command: command.clone(),
                                     path: path.clone(),
+                                    new_window: TerminalSettings::get_global(cx)
+                                        .ssh_open_in_new_window,
                                 }),
                                 cx,
                             );

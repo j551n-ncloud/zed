@@ -190,6 +190,13 @@ pub struct TerminalSettingsContent {
     ///
     /// Default: true
     pub starts_in_center: Option<bool>,
+    /// Local patch: whether "Open in Zed" above an `ssh` session opens the
+    /// host in a new window. The window closes when its last server terminal
+    /// exits. When off, the host opens in the current window, and the local
+    /// folders open there again when its last server terminal exits.
+    ///
+    /// Default: true
+    pub ssh_open_in_new_window: Option<bool>,
     /// Whether the terminal panel should use flexible (proportional) sizing.
     ///
     /// Default: true
@@ -249,7 +256,7 @@ crate::fallible_options::flattened_deserialize!(TerminalSettingsContent {
     options: {
         font_size, font_family, font_fallbacks, line_height, font_features, font_weight,
         cursor_shape, blinking, alternate_scroll, option_as_meta, copy_on_select,
-        keep_selection_on_copy, open_links_in_mouse_mode, button, dock, starts_open, starts_in_center, flexible,
+        keep_selection_on_copy, open_links_in_mouse_mode, button, dock, starts_open, starts_in_center, ssh_open_in_new_window, flexible,
         default_width, default_height, max_scroll_history_lines, scroll_multiplier, toolbar,
         scrollbar, minimum_contrast, show_count_badge, bell,
     },

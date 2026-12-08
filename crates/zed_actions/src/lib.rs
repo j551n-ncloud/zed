@@ -713,8 +713,8 @@ pub struct OpenRemote {
     pub create_new_window: Option<bool>,
 }
 
-/// Local patch: opens the host of an `ssh` command as a remote project in the
-/// current window, as the terminal's "Open in Zed" button does.
+/// Local patch: opens the host of an `ssh` command as a remote project, as the
+/// terminal's "Open in Zed" button does.
 #[derive(PartialEq, Clone, Deserialize, Default, JsonSchema, Action)]
 #[action(namespace = projects)]
 #[serde(deny_unknown_fields)]
@@ -724,6 +724,10 @@ pub struct OpenSshCommand {
     /// Folder on the host. Defaults to the home folder.
     #[serde(default)]
     pub path: Option<String>,
+    /// Open the host in a new window, which closes when its last terminal
+    /// exits, instead of in the current window.
+    #[serde(default)]
+    pub new_window: bool,
 }
 
 /// Opens the dev container connection modal.
