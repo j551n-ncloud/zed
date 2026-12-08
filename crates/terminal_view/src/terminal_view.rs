@@ -1224,19 +1224,21 @@ fn follow_terminal_cwd(project: &WeakEntity<Project>, cwd: PathBuf, cx: &mut App
     // root follows every cd, otherwise it would never change. Going through
     // the active path (auto_reveal_entries) keeps focus in the terminal,
     // unlike Event::RevealInProjectPanel.
-    // On an ssh host the .git lookup would hit the local disk, so there the
-    // root stays as long as the cd stays inside it.
+    // On an ssh host a .git lookup would hit the local disk, so there the
+    // repositories come from the git store, which knows the host's ones.
     let is_ssh_project = project.read(cx).is_via_remote_server();
-    let cwd_repository = if is_ssh_project {
-        None
-    } else {
-        enclosing_git_repository(&cwd)
+    let repository_of = |path: &Path, cx: &App| {
+        if is_ssh_project {
+            known_git_repository(project.read(cx), path, cx)
+        } else {
+            enclosing_git_repository(path)
+        }
     };
-    let stays_in_repository = (is_ssh_project || cwd_repository.is_some())
+    let cwd_repository = repository_of(&cwd, cx);
+    let stays_in_repository = cwd_repository.is_some()
         && project.read(cx).visible_worktrees(cx).any(|worktree| {
             let root = worktree.read(cx).abs_path();
-            cwd.starts_with(root.as_ref())
-                && (is_ssh_project || enclosing_git_repository(root.as_ref()) == cwd_repository)
+            cwd.starts_with(root.as_ref()) && repository_of(root.as_ref(), cx) == cwd_repository
         });
     if stays_in_repository {
         project.update(cx, |project, cx| {
@@ -1246,6 +1248,18 @@ fn follow_terminal_cwd(project: &WeakEntity<Project>, cwd: PathBuf, cx: &mut App
         return;
     }
     set_project_root(project, cwd, cx);
+}
+
+/// Local patch: the innermost repository of `path` among those the project's
+/// git store knows, for projects whose files are not on this machine.
+fn known_git_repository(project: &Project, path: &Path, cx: &App) -> Option<PathBuf> {
+    project
+        .repositories(cx)
+        .values()
+        .map(|repository| repository.read(cx).work_directory_abs_path.clone())
+        .filter(|work_directory| path.starts_with(work_directory.as_ref()))
+        .max_by_key(|work_directory| work_directory.components().count())
+        .map(|work_directory| work_directory.to_path_buf())
 }
 
 fn enclosing_git_repository(path: &Path) -> Option<PathBuf> {
