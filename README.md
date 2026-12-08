@@ -10,6 +10,8 @@ _The patched Zed with the Terax Glass theme. Zed's own README is in [`terax/UPST
 
 | Patch | Where | Code |
 |---|---|---|
+| Terminal as a center tab in new windows | terminal | `crates/terminal_view/src/terminal_view.rs` (`open_terminal_in_empty_center`) |
+| Terax themes (Dark, Light, Glass) | themes | `assets/themes/terax/terax.json` |
 | File tree follows `cd` | terminal | `crates/terminal_view/src/terminal_view.rs` (`follow_terminal_cwd`) |
 | Open ssh host in Zed, remote tree follows `cd` (OSC 7) | terminal | `crates/terminal_view/src/terminal_view.rs` (`open_ssh_host_bar`), `crates/recent_projects/src/recent_projects.rs`, `vendor/vte` |
 | Clickable path | status bar | `crates/terminal_view/src/cwd_breadcrumb.rs` |
@@ -22,6 +24,11 @@ _The patched Zed with the Terax Glass theme. Zed's own README is in [`terax/UPST
 
 ## Terminal and file tree
 
+- **Terminal in the center.** A window that opens without tabs gets a terminal tab in the center,
+  like Terax: a new window, a folder opened for the first time, or an ssh host. Windows that restore
+  their own tabs get none. The terminal panel then no longer opens on startup, even with
+  `starts_open`; it still works when you open it. To turn this off, set
+  `"terminal": { "starts_in_center": false }`.
 - **Tree follows the terminal.** `cd` in a focused terminal and that folder becomes the only folder
   in the file tree. A `cd` that stays inside the root's git repository only reveals the folder, so
   the language servers keep running. Switching to another terminal shows that terminal's folder.
@@ -64,6 +71,17 @@ _The patched Zed with the Terax Glass theme. Zed's own README is in [`terax/UPST
   block mode, so nothing is replaced.
 - Each new folder goes through Zed's trust check. Trust a parent once, for example `~/Documents/Code`,
   and everything below it is trusted.
+
+## Themes
+
+**Terax Dark**, **Terax Light** and **Terax Glass** are built in. Terax Glass has partly transparent
+backgrounds and goes well with a [background picture](#background-picture):
+
+```jsonc
+"theme": { "mode": "dark", "dark": "Terax Glass", "light": "Terax Light" }
+```
+
+If you had the theme file in `~/.config/zed/themes/`, you can delete it.
 
 ## Notifications
 
@@ -125,12 +143,12 @@ The Windows build is made by CI only and is not tested on a real Windows machine
 notification sounds are not available on Windows.
 
 Releases are built by [`.github/workflows/terax.yml`](.github/workflows/terax.yml) on GitHub
-macOS and Windows runners: push a tag like `v1.31.0-terax.4`, or start the workflow by hand for a test build.
+macOS and Windows runners: push a tag like `v1.31.0-terax.5`, or start the workflow by hand for a test build.
 Zed's own workflows are removed on this branch.
 
 | Release | Changes |
 |---|---|
-| `v1.31.0-terax.4` | Bug fixes for `terax.3`. ssh: the tree follows `cd` with bash and zsh without setup on the server, the same rules as local, no jumps to folders of nested hosts; **Open in Zed** asks first, opens in the same window with the server terminal as a tab, and the terminal panel no longer reopens itself and takes the focus. Settings: the background picture fields no longer show huge numbers |
+| `v1.31.0-terax.5` | Bug fixes for `terax.3` (`terax.4` was withdrawn). New windows open the terminal as a center tab (`terminal.starts_in_center`), Terax themes built in. ssh: the tree follows `cd` with bash and zsh without setup on the server, the same rules as local, no jumps to folders of nested hosts; **Open in Zed** asks first, opens in the same window with the server terminal as a tab, and the terminal panel no longer reopens itself and takes the focus. Settings: the background picture fields no longer show huge numbers |
 | `v1.31.0-terax.3` | Rebased on Zed 1.31.0. First Windows build. Open ssh host in Zed, OSC 7, remote tree follows `cd`; tree follows terminal focus and `cd ~`; a `cd` inside a repo keeps the root and language servers; no more "window not found" errors from the popups |
 | `v1.26.2-terax.3` | Zed popup instead of the macOS banner (Show jumps to the terminal), pi notifications |
 | `v1.26.2-terax.2` | No "Partial file index" message, release workflow |
