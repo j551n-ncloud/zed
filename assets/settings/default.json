@@ -2116,6 +2116,10 @@
     //
     // Default: false
     "starts_open": false,
+    // Local patch: whether a window that opens without tabs in the center gets
+    // a terminal tab there, like Terax. While on, the terminal panel does not
+    // open on startup, whatever `starts_open` says.
+    "starts_in_center": true,
     // Whether the terminal panel should use flexible (proportional) sizing.
     //
     // Default: true

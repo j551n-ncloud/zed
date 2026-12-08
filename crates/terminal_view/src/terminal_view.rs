@@ -107,10 +107,43 @@ pub fn init(cx: &mut App) {
 
     register_serializable_item::<TerminalView>(cx);
 
-    cx.observe_new(|workspace: &mut Workspace, _window, _cx| {
+    cx.observe_new(|workspace: &mut Workspace, window, cx| {
         workspace.register_action(TerminalView::deploy);
+        if let Some(window) = window {
+            open_terminal_in_empty_center(window, cx);
+        }
     })
     .detach();
+}
+
+/// Local patch: a window that opens without tabs in the center gets a
+/// terminal tab there (`terminal.starts_in_center`), like Terax. It waits for
+/// the window to restore its own tabs, so a restored window gets none.
+fn open_terminal_in_empty_center(window: &mut Window, cx: &mut Context<Workspace>) {
+    if !TerminalSettings::get_global(cx).starts_in_center {
+        return;
+    }
+    cx.spawn_in(window, async move |workspace, cx| {
+        // The restore runs in a task that starts right after the workspace
+        // is created, so after the first wait is_restoring is already set.
+        let executor = cx.background_executor().clone();
+        for _ in 0..100 {
+            executor.timer(Duration::from_millis(100)).await;
+            if !workspace.read_with(cx, |workspace, _| workspace.is_restoring())? {
+                break;
+            }
+        }
+        workspace.update_in(cx, |workspace, window, cx| {
+            let center_is_empty = workspace
+                .panes()
+                .iter()
+                .all(|pane| pane.read(cx).items_len() == 0);
+            if center_is_empty {
+                TerminalView::deploy(workspace, &NewCenterTerminal { local: false }, window, cx);
+            }
+        })
+    })
+    .detach_and_log_err(cx);
 }
 
 pub struct BlockProperties {

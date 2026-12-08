@@ -1726,7 +1726,9 @@ impl Panel for TerminalPanel {
     }
 
     fn starts_open(&self, _: &Window, cx: &App) -> bool {
-        TerminalSettings::get_global(cx).starts_open
+        // Local patch: with starts_in_center the terminal opens as a center tab.
+        let settings = TerminalSettings::get_global(cx);
+        settings.starts_open && !settings.starts_in_center
     }
 
     fn set_position(
@@ -3040,6 +3042,23 @@ mod tests {
                 });
             })
             .expect("Failed to read configured terminal panel starts_open");
+
+        cx.update_global(|store: &mut SettingsStore, cx| {
+            store.update_user_settings(cx, |settings| {
+                settings.terminal.get_or_insert_default().starts_in_center = Some(true);
+            });
+        });
+
+        window_handle
+            .update(cx, |_, window, cx| {
+                terminal_panel.update(cx, |terminal_panel, cx| {
+                    assert!(
+                        !terminal_panel.starts_open(window, cx),
+                        "with starts_in_center the terminal opens in the center, not the panel"
+                    );
+                });
+            })
+            .expect("Failed to read terminal panel starts_open with starts_in_center");
     }
 
     #[gpui::test]
@@ -3461,7 +3480,12 @@ mod tests {
 
     pub fn init_test(cx: &mut TestAppContext) {
         cx.update(|cx| {
-            let store = SettingsStore::test(cx);
+            let mut store = SettingsStore::test(cx);
+            // Local patch: these tests cover Zed's own panel behavior, which
+            // terminal.starts_in_center changes; it has its own assertions.
+            store.update_user_settings(cx, |settings| {
+                settings.terminal.get_or_insert_default().starts_in_center = Some(false);
+            });
             cx.set_global(store);
             theme_settings::init(theme::LoadThemes::JustBase, cx);
             editor::init(cx);

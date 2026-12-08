@@ -439,7 +439,8 @@ pub fn init(cx: &mut App) {
                 let connection_options =
                     remote::SshConnectionOptions::parse_command_line(&open_ssh.command)?;
                 let path = open_ssh.path.unwrap_or_else(|| "~".to_owned());
-                let window = open_remote_project(
+                // terminal.starts_in_center opens the server terminal as a tab.
+                open_remote_project(
                     RemoteConnectionOptions::Ssh(connection_options),
                     vec![PathBuf::from(path)],
                     app_state,
@@ -447,33 +448,6 @@ pub fn init(cx: &mut App) {
                     cx,
                 )
                 .await?;
-                // Like a local window here: the server terminal as a tab next to
-                // the files, not in the bottom panel. The dock opens the terminal
-                // panel (terminal.starts_open) and replays its saved layout while
-                // the panels load, so close it only after they have loaded.
-                let panels_task = window.update(cx, |multi_workspace, _, cx| {
-                    multi_workspace
-                        .workspace()
-                        .update(cx, |workspace, _| workspace.take_panels_task())
-                })?;
-                if let Some(panels_task) = panels_task {
-                    panels_task.await.log_err();
-                }
-                window.update(cx, |multi_workspace, window, cx| {
-                    let workspace = multi_workspace.workspace().clone();
-                    workspace.update(cx, |workspace, cx| {
-                        workspace
-                            .bottom_dock()
-                            .update(cx, |dock, cx| dock.set_open(false, window, cx));
-                        // Without focus in the new workspace, the action would not
-                        // reach its handler, which is registered on the workspace.
-                        window.focus(&workspace.active_pane().focus_handle(cx), cx);
-                    });
-                    window.dispatch_action(
-                        Box::new(workspace::NewCenterTerminal { local: false }),
-                        cx,
-                    );
-                })?;
                 anyhow::Ok(())
             })
             .detach_and_prompt_err(

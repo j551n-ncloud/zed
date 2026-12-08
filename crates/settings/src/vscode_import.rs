@@ -948,6 +948,7 @@ impl VsCodeSettings {
             default_width: None,
             dock: None,
             starts_open: None,
+            starts_in_center: None,
             font_fallbacks,
             font_family,
             font_features: None,
