@@ -1,5 +1,3 @@
-> [!IMPORTANT]
-> Remove this line to confirm you've reviewed this PR before submitting.
 # zed (terax branch)
 
 [Zed](https://github.com/zed-industries/zed) `v1.31.0` with a few patches that make it work like
