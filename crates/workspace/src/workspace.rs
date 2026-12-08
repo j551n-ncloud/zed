@@ -1720,6 +1720,10 @@ pub struct Workspace {
     open_in_dev_container: bool,
     _dev_container_task: Option<Task<Result<()>>>,
     _panels_task: Option<Task<Result<()>>>,
+    /// Local patch: the local folders this window showed before "Open in Zed"
+    /// switched it to an ssh host. They open again when the host's last
+    /// terminal exits, like leaving an ssh session.
+    ssh_return_paths: Option<Vec<PathBuf>>,
     sidebar_focus_handle: Option<FocusHandle>,
     multi_workspace: Option<WeakEntity<MultiWorkspace>>,
     /// Shared with the parent `MultiWorkspace` and any sibling workspaces: holds
@@ -2181,6 +2185,7 @@ impl Workspace {
             bottom_dock,
             right_dock,
             _panels_task: None,
+            ssh_return_paths: None,
             project: project.clone(),
             follower_states: Default::default(),
             last_leaders_by_pane: Default::default(),
@@ -7904,6 +7909,16 @@ impl Workspace {
                 result.log_err();
             }
         })
+    }
+
+    /// Local patch: see `ssh_return_paths`.
+    pub fn set_ssh_return_paths(&mut self, paths: Vec<PathBuf>) {
+        self.ssh_return_paths = Some(paths);
+    }
+
+    /// Local patch: see `ssh_return_paths`.
+    pub fn ssh_return_paths(&self) -> Option<&[PathBuf]> {
+        self.ssh_return_paths.as_deref()
     }
 
     pub fn root_paths(&self, cx: &App) -> Vec<Arc<Path>> {

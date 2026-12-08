@@ -1238,7 +1238,7 @@ impl TerminalPanel {
         })
     }
 
-    fn has_no_terminals(&self, cx: &App) -> bool {
+    pub(crate) fn has_no_terminals(&self, cx: &App) -> bool {
         self.active_pane.read(cx).items_len() == 0 && self.pending_terminals_to_add == 0
     }
 

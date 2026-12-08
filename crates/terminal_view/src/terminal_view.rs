@@ -51,8 +51,8 @@ use ui::{
 };
 use util::ResultExt;
 use workspace::{
-    CloseActiveItem, DraggedSelection, DraggedTab, NewCenterTerminal, NewTerminal, Pane,
-    ToolbarItemLocation, Workspace, WorkspaceId, delete_unloaded_items,
+    CloseActiveItem, DraggedSelection, DraggedTab, MultiWorkspace, NewCenterTerminal, NewTerminal,
+    OpenOptions, Pane, ToolbarItemLocation, Workspace, WorkspaceId, delete_unloaded_items,
     item::{
         HighlightedText, Item, ItemEvent, SerializableItem, TabContentParams, TabTooltipContent,
     },
@@ -112,6 +112,55 @@ pub fn init(cx: &mut App) {
         if let Some(window) = window {
             open_terminal_in_empty_center(window, cx);
         }
+    })
+    .detach();
+}
+
+/// Local patch: when the last terminal of an ssh host that "Open in Zed"
+/// opened exits, the window shows the local folders from before again, like
+/// leaving an ssh session. Closing the tab by hand does not count.
+fn return_to_local_after_last_terminal(
+    workspace: WeakEntity<Workspace>,
+    window: &mut Window,
+    cx: &mut Context<TerminalView>,
+) {
+    let Some(window_handle) = window.window_handle().downcast::<MultiWorkspace>() else {
+        return;
+    };
+    cx.spawn_in(window, async move |_, cx| {
+        // Closing the exited terminal's tab runs as a task of its own.
+        cx.background_executor()
+            .timer(Duration::from_millis(200))
+            .await;
+        cx.update(|_, cx| {
+            let workspace = workspace.upgrade()?;
+            let workspace = workspace.read(cx);
+            let return_paths = workspace.ssh_return_paths()?.to_vec();
+            let center_has_terminal = workspace.panes().iter().any(|pane| {
+                pane.read(cx)
+                    .items()
+                    .any(|item| item.downcast::<TerminalView>().is_some())
+            });
+            let panel_has_terminal = workspace
+                .panel::<TerminalPanel>(cx)
+                .is_some_and(|panel| !panel.read(cx).has_no_terminals(cx));
+            if center_has_terminal || panel_has_terminal {
+                return None;
+            }
+            let app_state = workspace.app_state().clone();
+            let open_options = OpenOptions {
+                requesting_window: Some(window_handle),
+                ..Default::default()
+            };
+            if return_paths.is_empty() {
+                workspace::open_new(open_options, app_state, cx, |_, _, _| {})
+                    .detach_and_log_err(cx);
+            } else {
+                workspace::open_paths(&return_paths, app_state, open_options, cx)
+                    .detach_and_log_err(cx);
+            }
+            Some(())
+        })
     })
     .detach();
 }
@@ -1503,7 +1552,10 @@ fn subscribe_for_terminal_events(
                         cx,
                     );
                 }
-                Event::CloseTerminal => cx.emit(ItemEvent::CloseItem),
+                Event::CloseTerminal => {
+                    cx.emit(ItemEvent::CloseItem);
+                    return_to_local_after_last_terminal(workspace.clone(), window, cx);
+                }
                 Event::SelectionsChanged => {
                     window.invalidate_character_coordinates();
                     cx.emit(SearchEvent::ActiveMatchChanged)

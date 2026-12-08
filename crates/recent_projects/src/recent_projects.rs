@@ -429,6 +429,14 @@ pub fn init(cx: &mut App) {
         let open_ssh = open_ssh.clone();
         with_active_or_new_workspace(cx, move |workspace, window, cx| {
             let app_state = workspace.app_state().clone();
+            // The window shows these again when the host's last terminal exits.
+            let return_paths = workspace.project().read(cx).is_local().then(|| {
+                workspace
+                    .root_paths(cx)
+                    .into_iter()
+                    .map(|path| path.to_path_buf())
+                    .collect::<Vec<_>>()
+            });
             // In the window the ssh session runs in, like opening a local
             // folder, not in a new window.
             let open_options = OpenOptions {
@@ -440,7 +448,7 @@ pub fn init(cx: &mut App) {
                     remote::SshConnectionOptions::parse_command_line(&open_ssh.command)?;
                 let path = open_ssh.path.unwrap_or_else(|| "~".to_owned());
                 // terminal.starts_in_center opens the server terminal as a tab.
-                open_remote_project(
+                let window = open_remote_project(
                     RemoteConnectionOptions::Ssh(connection_options),
                     vec![PathBuf::from(path)],
                     app_state,
@@ -448,6 +456,13 @@ pub fn init(cx: &mut App) {
                     cx,
                 )
                 .await?;
+                if let Some(return_paths) = return_paths {
+                    window.update(cx, |multi_workspace, _, cx| {
+                        multi_workspace.workspace().update(cx, |workspace, _| {
+                            workspace.set_ssh_return_paths(return_paths);
+                        });
+                    })?;
+                }
                 anyhow::Ok(())
             })
             .detach_and_prompt_err(
