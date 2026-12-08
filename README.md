@@ -27,7 +27,8 @@ _The patched Zed with the Terax Glass theme. Zed's own README is in [`terax/UPST
 - **Tree follows the terminal.** `cd` in a focused terminal and that folder becomes the only folder
   in the file tree. A `cd` that stays inside the root's git repository only reveals the folder, so
   the language servers keep running. Switching to another terminal shows that terminal's folder.
-  Not on the folder a terminal starts in, and not for `/`.
+  Not on the folder a terminal starts in, and not for `/`. The same rule applies on ssh hosts: there
+  the repositories come from Zed's git store, not from the local disk.
 - **ssh hosts.** While an interactive `ssh host` runs in a local terminal, a bar above the terminal
   asks **Open in Zed** or **Stay**. **Open in Zed** opens the host as a remote project in the same
   window: remote file tree, remote files, remote language servers, and the server terminal as a tab.
@@ -94,6 +95,9 @@ Settings → Appearance → **Background Image**, or in `settings.json`:
 }
 ```
 
+Without `opacity` and `blur`, the picture shows at 0.5 and sharp. Without `panel_opacity`, the theme
+keeps its own colors. In the Settings page the steppers move by 0.1 between 0 and 1 (blur by 1 pixel).
+
 Commands: `workspace: select background image`, `workspace: clear background image`. Menus and
 popovers stay solid.
 
@@ -123,11 +127,12 @@ The Windows build is made by CI only and is not tested on a real Windows machine
 notification sounds are not available on Windows.
 
 Releases are built by [`.github/workflows/terax.yml`](.github/workflows/terax.yml) on GitHub
-macOS and Windows runners: push a tag like `v1.31.0-terax.3`, or start the workflow by hand for a test build.
+macOS and Windows runners: push a tag like `v1.31.0-terax.4`, or start the workflow by hand for a test build.
 Zed's own workflows are removed on this branch.
 
 | Release | Changes |
 |---|---|
+| `v1.31.0-terax.4` | Bug fixes for `terax.3`. ssh: the tree follows `cd` with bash and zsh without setup on the server, the same rules as local, no jumps to folders of nested hosts; **Open in Zed** asks first, opens in the same window with the server terminal as a tab, and the terminal panel no longer reopens itself and takes the focus. Settings: the background picture fields no longer show huge numbers |
 | `v1.31.0-terax.3` | Rebased on Zed 1.31.0. First Windows build. Open ssh host in Zed, OSC 7, remote tree follows `cd`; tree follows terminal focus and `cd ~`; a `cd` inside a repo keeps the root and language servers; no more "window not found" errors from the popups |
 | `v1.26.2-terax.3` | Zed popup instead of the macOS banner (Show jumps to the terminal), pi notifications |
 | `v1.26.2-terax.2` | No "Partial file index" message, release workflow |
