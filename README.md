@@ -47,8 +47,10 @@ _The patched Zed with the Terax Glass theme. Zed's own README is in [`terax/UPST
     configuration first and adds the OSC 7 hook last, so a `PROMPT_COMMAND` from `~/.bashrc` does
     not replace it. bash then runs as a non-login shell that reads the login files itself.
     Other shells (fish, ...) and a `terminal.shell` setting start as before.
-  - A plain `ssh host` in a local terminal: Zed does not start that shell, so add the hook to the
-    server's `~/.zshrc` or `~/.bashrc`:
+  - A plain `ssh host` in a local terminal (optional): Zed does not start that shell, so it cannot
+    add the hook. Without it, **Open in Zed** opens the server's home folder instead of the folder
+    you are in. After that the tree follows `cd` as usual. To open the current folder, add this hook
+    to the server's `~/.zshrc` or `~/.bashrc`:
 
     ```sh
     # zsh
