@@ -33,8 +33,11 @@ pub(crate) fn expand_path(path: &str) -> PathBuf {
 pub(crate) fn render_background(cx: &mut Context<Workspace>) -> Option<AnyElement> {
     let settings = WorkspaceSettings::get_global(cx).background_image.clone()?;
     let source = expand_path(settings.path.as_deref()?.trim());
-    let opacity = settings.opacity.unwrap_or(0.5).clamp(0.0, 1.0);
-    let blur = settings.blur.unwrap_or(0.0).max(0.0);
+    let opacity = settings
+        .opacity
+        .map_or(0.5, |opacity| opacity.0)
+        .clamp(0.0, 1.0);
+    let blur = settings.blur.map_or(0.0, |blur| blur.0).max(0.0);
     if opacity <= 0.0 {
         return None;
     }

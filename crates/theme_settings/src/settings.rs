@@ -823,7 +823,7 @@ impl settings::Settings for ThemeSettings {
                         .is_some_and(|path| !path.trim().is_empty())
                 })
                 .and_then(|background| background.panel_opacity)
-                .map(|opacity| opacity.clamp(0.0, 1.0)),
+                .map(|opacity| opacity.0.clamp(0.0, 1.0)),
             theme_overrides: content.theme_overrides.clone(),
             icon_theme: icon_theme_selection,
             ui_density: ui_density_from_settings(content.ui_density.unwrap_or_default()),

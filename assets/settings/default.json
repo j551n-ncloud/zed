@@ -208,6 +208,14 @@
   // E.g. 0.25 == If you drop onto the top/bottom quarter of the pane a new vertical split will be used
   //              If you drop onto the left/right quarter of the pane a new horizontal split will be used
   "drop_target_size": 0.2,
+  // Local patch: a picture behind the whole window (Settings → Appearance).
+  // `path` is a PNG, JPEG or WebP file, `opacity` goes from 0 (hidden) to 1,
+  // `blur` is in pixels. `panel_opacity` (0 to 1) makes the editor, terminal
+  // and panels see-through; unset keeps the theme's colors.
+  "background_image": {
+    "opacity": 0.5,
+    "blur": 0,
+  },
   // Whether the window should be closed when using 'close active item' on a window with no tabs.
   // May take 3 values:
   //  1. Use the current platform's convention

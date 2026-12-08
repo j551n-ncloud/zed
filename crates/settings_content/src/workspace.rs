@@ -714,15 +714,43 @@ pub struct BackgroundImageSettings {
     /// How strongly the picture shows, from 0.0 (hidden) to 1.0.
     ///
     /// Default: 0.5
-    pub opacity: Option<f32>,
+    pub opacity: Option<BackgroundOpacity>,
     /// Blur strength in pixels, applied once when the picture loads.
     ///
     /// Default: 0
-    pub blur: Option<f32>,
+    pub blur: Option<crate::PixelSetting>,
     /// How solid the editor, terminal and panels are while a picture is set,
     /// from 0.0 (fully see-through) to 1.0 (solid). Unset keeps the theme's
     /// own backgrounds.
-    pub panel_opacity: Option<f32>,
+    pub panel_opacity: Option<BackgroundOpacity>,
+}
+
+/// Local patch: an opacity of the background picture settings, from 0.0 to
+/// 1.0. A type of its own so the settings page steps it by 0.1 within that
+/// range; a plain f32 field steps by 1 between f32::MIN and f32::MAX.
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    Serialize,
+    Deserialize,
+    JsonSchema,
+    MergeFrom,
+    PartialEq,
+    PartialOrd,
+    derive_more::FromStr,
+    derive_more::From,
+)]
+#[serde(transparent)]
+pub struct BackgroundOpacity(
+    #[serde(serialize_with = "crate::serialize_f32_with_two_decimal_places")] pub f32,
+);
+
+impl std::fmt::Display for BackgroundOpacity {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let rounded = (self.0 * 100.0).round() / 100.0;
+        write!(f, "{rounded}")
+    }
 }
 
 #[derive(Copy, Clone, Debug, Serialize, Deserialize, JsonSchema, MergeFrom, PartialEq, Default)]
